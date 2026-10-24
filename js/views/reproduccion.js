@@ -3,6 +3,7 @@ import { fmtFecha, esc, diasEntre, hoyISO } from '../util.js';
 import { tablaHTML, badge, toast, confirmar, preguntar } from '../ui.js';
 import { kpisReproduccion, confirmarServicio, TIPO_SERVICIO,
          origenDe, ORIGEN_PRENEZ, ajustes, prenezActivaDe, reatribuirPrenez, perderPrenez } from '../logic.js';
+import { ponerseAlDia } from '../forms.js';
 import { formServicio, formPrenez, formParto,
          formEditarPrenez, formEditarServicio } from '../forms.js';
 import { abrirFichaVaca } from '../fichas.js';
@@ -146,6 +147,7 @@ export function render(el, ctx) {
     }));
 
   el.querySelectorAll('[data-conf]').forEach(b => b.addEventListener('click', async () => {
+    if (b.dataset.conf === 'PREÑADA') await ponerseAlDia(ctx);
     const s = ctx.state.servicios.find(x => x.id === Number(b.dataset.id));
     if (!s) return;
     const resultado = b.dataset.conf;

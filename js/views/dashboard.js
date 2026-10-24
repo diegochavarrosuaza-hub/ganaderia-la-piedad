@@ -1,7 +1,7 @@
 // Vista Inicio — el tablero de control del hato
 import { fmtFecha, esc, mesLabel } from '../util.js';
 import { columnChart, hbarChart, attachTooltips } from '../charts.js';
-import { kpisHato, nacimientosPorMes, geneticasHato, alertas, TIPO_SERVICIO } from '../logic.js';
+import { kpisHato, nacimientosPorMes, geneticasHato, alertas, TIPO_SERVICIO, preñecesCruzadas } from '../logic.js';
 import { imprimir, construirInformeGeneral } from '../print.js';
 import { abrirFichaVaca } from '../fichas.js';
 
@@ -12,7 +12,8 @@ export function render(el, ctx) {
   const nacimientos = nacimientosPorMes(state, 12);
   const geneticas = geneticasHato(state);
 
-  const nAlertas = al.partosVencidos.length + al.partosProximos.length
+  al.cruzadas = preñecesCruzadas(state);
+  const nAlertas = al.cruzadas.length + al.partosVencidos.length + al.partosProximos.length
     + al.serviciosPorConfirmar.length + al.reaplicaciones.length + al.preparto.length;
 
   el.innerHTML = `
@@ -86,6 +87,11 @@ export function render(el, ctx) {
 function renderAlertas(al) {
   const items = [];
 
+  // Dos preñeces activas distintas para la misma vaca: hay que decidir cuál vale.
+  for (const c of al.cruzadas) {
+    items.push(alerta('critical', '⚠️', `Vaca <b>${esc(c.chapeta)}</b> figura con <b>${c.lista.length} preñeces</b> a la vez`,
+      'ábrela y corrige la que sobra', c.chapeta));
+  }
   for (const p of al.partosVencidos) {
     items.push(alerta('critical', '🐄', `Vaca <b>${esc(p.chapeta)}</b>: el parto estaba previsto para el ${fmtFecha(p.fechaProbParto)}`,
       `hace ${-p.dias} días — regístralo o revisa`, p.chapeta));

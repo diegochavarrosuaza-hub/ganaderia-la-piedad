@@ -80,6 +80,7 @@ async function main() {
     // que hay nube, y no siembra datos viejos encima de los buenos.
     const porEnlace = sync.configDesdeEnlace();
     await initDB();
+    await logic.depurarRepetidos();
     await refresh();
     if (db.datosActualizados) {
       toast('✅ Datos del hato actualizados a la última versión.', 'info');
@@ -166,8 +167,15 @@ export async function sincronizar({ silencioso = false } = {}) {
   if (!sync.haySync()) { pintarEstadoSync(); return null; }
   pintarEstadoSync('trabajando');
   try {
-    const r = await sync.sincronizar();
+    let r = await sync.sincronizar();
     if (r && r.ok) {
+      // Lo que dos aparatos registraron igual al mismo tiempo se deja una vez,
+      // y ese arreglo se sube de una.
+      const repetidos = await logic.depurarRepetidos();
+      if (repetidos) {
+        const r2 = await sync.sincronizar();
+        r = { ...r2, bajados: (r.bajados || 0) + repetidos };
+      }
       if (r.bajados > 0) {
         await refresh();
         toast(`🔄 Llegaron ${r.bajados} cambio(s) de otro dispositivo.`, 'info');

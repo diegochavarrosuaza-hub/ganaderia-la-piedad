@@ -73,8 +73,10 @@ export async function crearPrenez({ chapeta, fechaPrenez, origen = 'MN', dias, o
   chapeta = String(chapeta).trim();
   if (!chapeta) throw new Error('Falta la chapeta de la vaca.');
   const prenez = await db.all('prenez');
-  if (prenez.some(p => p.chapeta === chapeta && p.estado === 'PREÑADA')) {
-    throw new Error(`La vaca ${chapeta} ya tiene una preñez activa.`);
+  const ya = prenez.find(p => p.chapeta === chapeta && p.estado === 'PREÑADA');
+  if (ya) {
+    throw new Error(`La vaca ${chapeta} ya está registrada preñada desde el ${fechaCorta(ya.fechaPrenez)}`
+      + ' (quizá desde otro aparato). Si es otra preñez, corrige primero la que ya existe.');
   }
   const fp = fechaPrenez || hoyISO();
   const gest = Number(dias) || DIAS_GESTACION[origen] || 280;
@@ -109,6 +111,8 @@ async function refrescarPrenezEnVaca(chapeta) {
 // se queda para siempre y la gente deja de confiar en la app.
 export async function actualizarPrenez(prenez, cambios) {
   const estadoAntes = prenez.estado;
+  // Volver a "preñada" una preñez vieja no puede dejar a la vaca con dos.
+  if (cambios.estado === 'PREÑADA' && estadoAntes !== 'PREÑADA') await sinOtraActiva(prenez.chapeta, prenez.id);
   Object.assign(prenez, cambios);
   await db.put('prenez', prenez);
   await refrescarPrenezEnVaca(prenez.chapeta);
@@ -807,6 +811,7 @@ export async function prenezCandidata(chapeta, fechaParto) {
 
 // "Sí parió de esa preñez": se recupera la preñez borrada o "perdida".
 export async function reactivarPrenez(p) {
+  await sinOtraActiva(p.chapeta, p.id);
   await db.revivir('prenez', p.id, {
     estado: 'PREÑADA', fechaPerdida: '',
     observaciones: [p.observaciones, 'Recuperada: no se había perdido, parió'].filter(Boolean).join(' | '),
@@ -986,6 +991,67 @@ export async function prenezMalRegistrada(prenez) {
     }
   }
   await eliminarPrenez(prenez);
+}
+
+const fechaCorta = iso => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
+
+async function sinOtraActiva(chapeta, exceptoId) {
+  const otra = (await db.all('prenez')).find(p => p.chapeta === String(chapeta) && p.estado === 'PREÑADA' && p.id !== exceptoId);
+  if (otra) {
+    throw new Error(`La vaca ${chapeta} ya tiene otra preñez activa (desde el ${fechaCorta(otra.fechaPrenez)}).`
+      + ' Corrige o elimina esa primero.');
+  }
+}
+
+// ═══════ REPETIDOS ENTRE APARATOS ═══════
+/*
+ * Dos aparatos pueden registrar lo mismo casi a la vez: cada uno revisa con
+ * sus propios datos y aún no sabe del otro (la 056 el 21-oct: la misma
+ * preñez desde la tablet y el celular con 45 s de diferencia). Lo que quedó
+ * IDÉNTICO se deja una sola vez. Se conserva el de uid menor: es una regla
+ * fija, así todos los aparatos borran el mismo y nunca los dos.
+ * Devuelve cuántos registros repetidos se quitaron.
+ */
+export async function depurarRepetidos() {
+  let n = 0;
+  n += await quitarRepetidos('prenez', (await db.all('prenez')).filter(p => p.estado === 'PREÑADA'),
+    p => [p.chapeta, p.fechaPrenez, p.origen || ''].join('|'));
+  n += await quitarRepetidos('terneros', await db.all('terneros'),
+    t => [sinTildes(t.nombre), t.codigoMadre || '', t.fechaNac || ''].join('|'));
+  n += await quitarRepetidos('servicios', await db.all('servicios'),
+    s => [s.chapeta, s.fecha, s.tipo, sinTildes(s.raza), sinTildes(s.material), s.resultado].join('|'));
+  const TIPOS = ['PREÑEZ', 'PARTO', 'NACIMIENTO', 'MONTA', 'INSEMINACIÓN', 'TRANSFERENCIA', 'ALTA_TERNERO'];
+  n += await quitarRepetidos('eventos', (await db.all('eventos')).filter(e => TIPOS.includes(e.tipo)),
+    e => [e.categoria, e.refId, e.tipo, e.fecha, e.causa || ''].join('|'));
+  return n;
+}
+
+async function quitarRepetidos(store, filas, clave) {
+  const grupos = new Map();
+  for (const r of filas) {
+    const k = clave(r);
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(r);
+  }
+  let n = 0;
+  for (const g of grupos.values()) {
+    if (g.length < 2) continue;
+    g.sort((a, b) => String(a.uid).localeCompare(String(b.uid)));
+    for (const r of g.slice(1)) { await db.del(store, r.id); n++; }
+  }
+  return n;
+}
+
+// Vacas con más de una preñez activa que NO son idénticas: no se puede
+// adivinar cuál es la buena; se avisa para que alguien lo resuelva.
+export function preñecesCruzadas(state) {
+  const porVaca = new Map();
+  for (const p of state.prenez) {
+    if (p.estado !== 'PREÑADA') continue;
+    if (!porVaca.has(p.chapeta)) porVaca.set(p.chapeta, []);
+    porVaca.get(p.chapeta).push(p);
+  }
+  return [...porVaca.entries()].filter(([, l]) => l.length > 1).map(([chapeta, lista]) => ({ chapeta, lista }));
 }
 
 // La vaca puede estar en el estado dado según los datos actuales

@@ -52,6 +52,18 @@ const metodoDe = p => {
   const o = logic.origenDe(p);
   return o ? 'por ' + logic.ORIGEN_PRENEZ[o].toLowerCase() : 'sin saber todavía de qué servicio';
 };
+/*
+ * Antes de registrar algo que solo puede existir una vez (una preñez, un
+ * parto), se trae lo último de la nube: si otro aparato acaba de registrarlo,
+ * la app lo ve y avisa en vez de crearlo dos veces. Sin señal no espera.
+ */
+export async function ponerseAlDia(ctx) {
+  if (!ctx.sincronizar || !navigator.onLine) return;
+  try {
+    await Promise.race([ctx.sincronizar({ silencioso: true }), new Promise(r => setTimeout(r, 5000))]);
+  } catch { /* sin conexión: se sigue con lo que hay */ }
+}
+
 // Abrir otra ventana justo después de que la actual se cierre sola.
 const despues = fn => setTimeout(fn, 0);
 const abrirTernero = (nombre, ctx) => import('./fichas.js').then(m => m.abrirFichaTernero(nombre, ctx));
@@ -104,6 +116,7 @@ async function asegurarPrenez(ctx, chapeta, fecha) {
  * equivocó de vaca) o null (canceló).
  */
 async function registrarNacimiento(ctx, d) {
+  await ponerseAlDia(ctx);
   const escrito = (d.nombre || '').trim();
   const auto = d.criaEstado === 'muerta' ? `Cría ${d.chapeta} (murió)` : (d.criaEstado === 'vendida' ? `Cría ${d.chapeta} (vendida)` : '');
   // El nombre se valida antes de preguntar nada (un nombre repetido se corrige primero).
@@ -309,6 +322,7 @@ export function formPrenez(chapeta, ctx) {
       aplicar();
     },
     async onSubmit(v) {
+      await ponerseAlDia(ctx);
       const c = chapeta || v.chapeta;
       const x = ctx.state.servicios.find(y => String(y.id) === v.servicio);
       let fpp, cerrados = 0;
@@ -353,6 +367,7 @@ export function formPalpacion(chapeta, ctx) {
       { name: 'observaciones', label: 'Observaciones' },
     ],
     async onSubmit(v) {
+      if (v.resultado === 'PREÑADA') await ponerseAlDia(ctx);
       if (v.resultado === 'VACÍA') {
         const n = await logic.palpacionNegativa(chapeta, { fecha: v.fecha, causa: v.observaciones });
         toast(`Vaca ${chapeta} vacía: ${n} servicio(s) marcados como no exitosos.`);
