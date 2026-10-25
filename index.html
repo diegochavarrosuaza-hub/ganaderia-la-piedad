@@ -19,26 +19,32 @@
     </div>
     <div class="topbar-right">
       <span id="sync-pill" class="sync-pill" hidden></span>
-      <button class="btn btn-ghost-light btn-sm" id="btn-buscar" title="Buscar un animal">🔍<span class="solo-ancho"> Buscar</span></button>
-      <button class="btn btn-ghost-light btn-sm" data-nav="respaldo">💾<span class="solo-ancho"> Respaldo</span></button>
+      <button class="btn btn-ghost-light btn-top" id="btn-buscar" title="Buscar un animal" aria-label="Buscar un animal">🔍<span class="solo-ancho"> Buscar</span></button>
     </div>
   </header>
 
-  <nav class="tabs" id="tabs">
-    <button class="tab active" data-nav="inicio">🏠 Inicio</button>
-    <button class="tab" data-nav="vacas">🐄 Vacas</button>
-    <button class="tab" data-nav="toros">🐂 Toros</button>
-    <button class="tab" data-nav="terneros">🐮 Terneros</button>
-    <button class="tab" data-nav="reproduccion">🤰 Reproducción</button>
-    <button class="tab" data-nav="sanidad">🩺 Sanidad</button>
-    <button class="tab" data-nav="pesajes">⚖️ Pesajes</button>
-    <button class="tab" data-nav="eventos">📋 Eventos</button>
-  </nav>
+  <!-- Vacas · Terneros · Toros, o el "‹ Más" de las pantallas de Más -->
+  <div class="subnav" id="subnav" hidden></div>
 
   <main class="main" id="view">
     <div class="spinner"><div class="spin"></div>Cargando la finca…</div>
   </main>
 </div>
+
+<!-- Barra de abajo: siempre a la mano del pulgar. El ➕ del centro abre todo
+     lo que se puede registrar. -->
+<nav class="bnav" id="bnav" aria-label="Secciones">
+  <button type="button" class="bnav-item on" data-nav="inicio">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
+  <button type="button" class="bnav-item" data-nav="animales">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.4"/><circle cx="4.5" cy="12" r="1.4"/><circle cx="4.5" cy="18" r="1.4"/></svg>Animales</button>
+  <button type="button" class="bnav-reg" id="btn-registrar" aria-label="Registrar">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button type="button" class="bnav-item" data-nav="reproduccion">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Reproducción</button>
+  <button type="button" class="bnav-item" data-nav="mas">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>Más</button>
+</nav>
 
 <div id="modal-root"></div>
 <div id="toast-root"></div>

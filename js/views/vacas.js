@@ -1,10 +1,9 @@
 // Vista Vacas — listado con acceso a la hoja de vida
-import { fmtFecha, esc, edadTexto } from '../util.js';
-import { tablaHTML, badge, redibujarSoloTabla } from '../ui.js';
+import { fmtFecha, esc, edadTexto, diasEntre, hoyISO } from '../util.js';
+import { tablaHTML, badge, redibujarSoloTabla, chipsHTML, alTocarChip, chipEstado } from '../ui.js';
 import { prenezActivaDe, estadoReproductivo, semaforoDiasVacia, ajustes } from '../logic.js';
-import { formNuevaVaca } from '../forms.js';
 import { abrirFichaVaca } from '../fichas.js';
-import { avatarHTML, iniciarRonda } from '../fotos.js';
+import { avatarHTML } from '../fotos.js';
 import { imprimir, construirListaVacas } from '../print.js';
 import { coincide } from '../buscar.js';
 
@@ -23,6 +22,14 @@ export function render(el, ctx) {
 
   // Estado reproductivo de cada vaca (para columna y filtros)
   const repro = new Map(filas.map(v => [v.chapeta, estadoReproductivo(state, v)]));
+  // Cuántas hay en cada filtro, para mostrarlo en los chips.
+  const cuenta = { ACTIVA: 0, PREÑADA: 0, ESPERANDO: 0, SIN_SERVICIO: 0 };
+  for (const v of filas) {
+    if (v.estado !== 'ACTIVA') continue;
+    cuenta.ACTIVA++;
+    const e = repro.get(v.chapeta).estado;
+    if (e in cuenta) cuenta[e]++;
+  }
 
   if (filtro.estado === 'SIN_SERVICIO') {
     filas = filas.filter(v => repro.get(v.chapeta).estado === 'SIN_SERVICIO')
@@ -47,21 +54,19 @@ export function render(el, ctx) {
   };
   if (ordenes[filtro.orden]) filas = [...filas].sort(ordenes[filtro.orden]);
 
+  const chips = [
+    { valor: 'ACTIVA', texto: 'Activas', n: cuenta.ACTIVA },
+    { valor: 'PRENADAS', texto: 'Preñadas', n: cuenta.PREÑADA },
+    { valor: 'ESPERANDO', texto: 'Por palpar', n: cuenta.ESPERANDO },
+    { valor: 'SIN_SERVICIO', texto: 'Sin servicio', n: cuenta.SIN_SERVICIO },
+    { valor: 'VENDIDA', texto: 'Vendidas' },
+    { valor: 'FALLECIDA', texto: 'Fallecidas' },
+    { valor: '', texto: 'Todas' },
+  ];
   el.innerHTML = `
-    <div class="hint">💡 <span>Toca cualquier vaca para ver su <b>hoja de vida completa</b>: crías, servicios, preñeces y acciones (parto, venta…).</span></div>
+    ${chipsHTML('v-chips', chips, filtro.estado)}
     <div class="toolbar">
-      <button class="btn btn-primary" id="btn-nueva">➕ Nueva vaca</button>
-      <button class="btn btn-ghost" id="btn-ronda">📷 Ronda de fotos</button>
       <input class="search" id="v-q" type="search" placeholder="🔍 Número, nombre, código, cría…" value="${esc(filtro.q)}">
-      <select class="filter-sel" id="v-estado">
-        <option value="ACTIVA" ${filtro.estado === 'ACTIVA' ? 'selected' : ''}>Activas</option>
-        <option value="SIN_SERVICIO" ${filtro.estado === 'SIN_SERVICIO' ? 'selected' : ''}>⏰ Sin servicio</option>
-        <option value="PRENADAS" ${filtro.estado === 'PRENADAS' ? 'selected' : ''}>🤰 Preñadas</option>
-        <option value="ESPERANDO" ${filtro.estado === 'ESPERANDO' ? 'selected' : ''}>⏳ Esperando confirmación</option>
-        <option value="VENDIDA" ${filtro.estado === 'VENDIDA' ? 'selected' : ''}>Vendidas</option>
-        <option value="FALLECIDA" ${filtro.estado === 'FALLECIDA' ? 'selected' : ''}>Fallecidas</option>
-        <option value="">Todas</option>
-      </select>
       <select class="filter-sel" id="v-orden" title="Ordenar">
         <option value="chapeta" ${filtro.orden === 'chapeta' ? 'selected' : ''}>↕️ Por chapeta</option>
         <option value="nombre" ${filtro.orden === 'nombre' ? 'selected' : ''}>↕️ Por nombre</option>
@@ -103,20 +108,47 @@ export function render(el, ctx) {
       ],
       rows: filas,
       rowAttr: v => `class="row-click" data-chapeta="${esc(v.chapeta)}"`,
+      fila: v => {
+        const [detalle, chip] = resumen(state, v, repro.get(v.chapeta) || {});
+        return {
+          avatar: avatarHTML(state, v, { tam: 'sm' }),
+          titulo: `<b>${esc(v.chapeta)}</b>${v.nombre ? ` <span class="nombre-vaca">${esc(v.nombre)}</span>` : ''}`,
+          detalle, lado: chip,
+        };
+      },
       emptyMsg: 'No hay vacas con ese filtro.',
     })}</div>
   `;
 
-  el.querySelector('#btn-nueva').onclick = () => formNuevaVaca(ctx);
-  el.querySelector('#btn-ronda').onclick = () => iniciarRonda(ctx, 'vacas');
+  alTocarChip(el, 'v-chips', v => { filtro.estado = v; render(el, ctx); });
   el.querySelector('#btn-lista-vacas').onclick = () => {
-    const nombreFiltro = el.querySelector('#v-estado').selectedOptions[0]?.textContent.trim() || '';
+    const nombreFiltro = (chips.find(c => c.valor === filtro.estado) || {}).texto || '';
     imprimir('vacas-' + (filtro.estado || 'todas').toLowerCase(), 'Lista de vacas', construirListaVacas(state, filas, repro),
       { subtitulo: `${filas.length} vacas · ${nombreFiltro}${filtro.q ? ' · búsqueda: ' + filtro.q : ''}` });
   };
   el.querySelector('#v-q').oninput = e => { filtro.q = e.target.value; redibujarSoloTabla(el, t => render(t, ctx)); };
-  el.querySelector('#v-estado').onchange = e => { filtro.estado = e.target.value; render(el, ctx); };
   el.querySelector('#v-orden').onchange = e => { filtro.orden = e.target.value; render(el, ctx); };
-  el.querySelectorAll('tr[data-chapeta]').forEach(tr =>
+  el.querySelectorAll('[data-chapeta]').forEach(tr =>
     tr.addEventListener('click', () => abrirFichaVaca(tr.dataset.chapeta, ctx)));
+}
+
+// Una línea de detalle y una etiqueta de estado para la lista del celular.
+function resumen(state, v, r) {
+  if (v.estado !== 'ACTIVA') return [v.fechaSalida ? 'salió el ' + fmtFecha(v.fechaSalida) : '', chipEstado(v.estado.charAt(0) + v.estado.slice(1).toLowerCase(), 'gris')];
+  const p = prenezActivaDe(state, v.chapeta);
+  if (r.estado === 'PREÑADA' && p) {
+    const d = diasEntre(hoyISO(), p.fechaProbParto);
+    const det = `parto ${fmtFecha(p.fechaProbParto)}${p.fechaPreparto ? ' · en preparto' : ''}`;
+    if (d != null && d < 0) return [det, chipEstado('Atrasada', 'atrasada')];
+    return [det, chipEstado(d != null && d <= 30 ? `Pare en ${d} d` : 'Preñada', 'prenada')];
+  }
+  const cria = v.criaActual ? 'cría: ' + esc(v.criaActual) : '';
+  if (r.estado === 'ESPERANDO') {
+    return [r.listoParaPalpar ? 'servicio hace ' + r.diasServicio + ' días' : `servicio hace ${r.diasServicio} días · aún no se palpa`,
+      chipEstado(r.listoParaPalpar ? 'Palpar' : 'Esperando', 'palpar')];
+  }
+  if (r.estado === 'SIN_SERVICIO') return [`${r.diasVacia} días sin servicio${cria ? ' · ' + cria : ''}`, chipEstado('Sin servicio', 'sin')];
+  if (r.estado === 'DESCANSO') return [cria || `parió hace ${r.diasVacia} días`, chipEstado('Descanso', 'descanso')];
+  if (r.estado === 'NOVILLA') return [edadTexto(v.fechaNac), chipEstado('Novilla', 'ok')];
+  return [cria || (v.codigo ? 'código ' + esc(v.codigo) : ''), ''];
 }

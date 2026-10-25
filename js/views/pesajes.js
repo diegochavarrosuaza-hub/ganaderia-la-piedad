@@ -1,9 +1,9 @@
 // Vista Pesajes — registro individual y masivo (día de báscula)
 import * as db from '../db.js';
 import { fmtFecha, fmtNum, esc, hoyISO, edadMeses } from '../util.js';
-import { tablaHTML, toast, confirmar, openModal, closeModal } from '../ui.js';
+import { tablaHTML, toast, confirmar, openModal, closeModal, preguntar, esFilaCelular } from '../ui.js';
 import { registrarPesaje, eliminarPesaje } from '../logic.js';
-import { formPesaje, formEditarPesaje } from '../forms.js';
+import { formEditarPesaje } from '../forms.js';
 import { imprimir, construirListaBascula } from '../print.js';
 import { abrirFichaTernero } from '../fichas.js';
 
@@ -14,12 +14,19 @@ export function render(el, ctx) {
 
   el.innerHTML = `
     <div class="fab-row">
-      <button class="btn btn-primary" id="btn-uno">⚖️ Registrar pesaje</button>
-      <button class="btn btn-blue" id="btn-masivo">📋 Pesaje masivo (día de báscula)</button>
-      <button class="btn btn-ghost" id="btn-lista">🖨️ Lista para la báscula (PDF)</button>
+      <button class="btn btn-ghost btn-sm" id="btn-masivo">📋 Día de báscula</button>
+      <button class="btn btn-ghost btn-sm" id="btn-lista">🖨️ Lista para la báscula (PDF)</button>
     </div>
 
     <div class="table-wrap">${tablaHTML({
+      // En el celular: agrupados por día, sin lápiz ni caneca en cada fila;
+      // tocar el pesaje abre las opciones (corregir, eliminar, ver el ternero).
+      fila: p => ({
+        titulo: `<b>${esc(p.nombre)}</b>`,
+        detalle: [p.edadMeses != null ? fmtNum(p.edadMeses, 1) + ' meses' : '', esc(p.observaciones || '')].filter(Boolean).join(' · '),
+        lado: `<b>${fmtNum(p.peso, 1)} kg</b>`,
+      }),
+      grupo: p => fmtFecha(p.fecha),
       columns: [
         { key: 'fecha', label: 'Fecha', render: p => fmtFecha(p.fecha) },
         { key: 'nombre', label: 'Ternero', render: p => `<b>${esc(p.nombre)}</b>` },
@@ -33,20 +40,30 @@ export function render(el, ctx) {
             </div>` },
       ],
       rows: filas,
-      rowAttr: p => `class="row-click" data-nombre="${esc(p.nombre)}"`,
+      rowAttr: p => `class="row-click" data-nombre="${esc(p.nombre)}" data-pid="${p.id}"`,
       emptyMsg: 'No hay pesajes registrados todavía.',
     })}</div>
   `;
 
-  el.querySelector('#btn-uno').onclick = () => formPesaje(ctx);
   el.querySelector('#btn-masivo').onclick = () => pesajeMasivo(ctx);
   el.querySelector('#btn-lista').onclick = () =>
     imprimir('lista-bascula-' + hoyISO(), 'Lista para el día de báscula', construirListaBascula(state),
       { subtitulo: `${state.terneros.filter(t => t.activo).length} terneros vivos` });
-  el.querySelectorAll('tr[data-nombre]').forEach(tr =>
-    tr.addEventListener('click', e => {
+  el.querySelectorAll('[data-nombre]').forEach(tr =>
+    tr.addEventListener('click', async e => {
       if (e.target.closest('button')) return;
-      abrirFichaTernero(tr.dataset.nombre, ctx);
+      if (!esFilaCelular(tr)) return abrirFichaTernero(tr.dataset.nombre, ctx);
+      const p = ctx.state.pesajes.find(x => x.id === Number(tr.dataset.pid));
+      if (!p) return;
+      const r = await preguntar({ titulo: `⚖️ ${esc(p.nombre)} · ${fmtNum(p.peso, 1)} kg`, hoja: true,
+        mensaje: `Pesaje del ${fmtFecha(p.fecha)}.`, opciones: [
+          { valor: 'ver', texto: `🐮 Ver a ${p.nombre}`, detalle: 'curva de crecimiento y su historia' },
+          { valor: 'editar', texto: '✏️ Corregir este pesaje' },
+          { valor: 'borrar', texto: '🗑️ Eliminar este pesaje', peligro: true },
+        ] });
+      if (r === 'ver') abrirFichaTernero(p.nombre, ctx);
+      else if (r === 'editar') formEditarPesaje(p, ctx);
+      else if (r === 'borrar') borrar(p, ctx);
     }));
   el.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
@@ -56,17 +73,20 @@ export function render(el, ctx) {
   el.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async e => {
     e.stopPropagation();
     const p = ctx.state.pesajes.find(x => x.id === Number(b.dataset.del));
-    if (!p) return;
-    if (!(await confirmar(`¿Eliminar el pesaje de <b>${esc(p.nombre)}</b> del ${fmtFecha(p.fecha)} (${p.peso} kg)?`, { peligro: true, okLabel: 'Eliminar' }))) return;
-    // Por aquí y no por db.del: hay que volver a sacar el último peso del ternero.
-    await eliminarPesaje(p);
-    toast('Pesaje eliminado.', 'info');
-    ctx.refresh();
+    if (p) borrar(p, ctx);
   }));
 }
 
+async function borrar(p, ctx) {
+  if (!(await confirmar(`¿Eliminar el pesaje de <b>${esc(p.nombre)}</b> del ${fmtFecha(p.fecha)} (${p.peso} kg)?`, { peligro: true, okLabel: 'Eliminar' }))) return;
+  // Por aquí y no por db.del: hay que volver a sacar el último peso del ternero.
+  await eliminarPesaje(p);
+  toast('Pesaje eliminado.', 'info');
+  ctx.refresh();
+}
+
 // Un solo formulario con todos los terneros vivos: se llenan los que se pesaron
-function pesajeMasivo(ctx) {
+export function pesajeMasivo(ctx) {
   const vivos = ctx.state.terneros.filter(t => t.activo)
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   if (!vivos.length) return toast('No hay terneros vivos para pesar.', 'error');

@@ -14,11 +14,9 @@ export function render(el, ctx) {
   const montasDe = nombre => montasDeToro(state, nombre);
 
   el.innerHTML = `
-    <div class="hint">🐂 <span>Los toros de la finca. Sus montas se registran en
-      <b>Reproducción → 🐂 Monta con toro</b>.</span></div>
     <div class="fab-row">
-      <button class="btn btn-primary" id="btn-nuevo">➕ Registrar toro</button>
-      <button class="btn btn-ghost" id="btn-ronda">📷 Ronda de fotos</button>
+      <button class="btn btn-ghost btn-sm" id="btn-nuevo">➕ Registrar toro</button>
+      <span class="muted" style="font-size:13px; align-self:center;">Las montas se anotan con el botón ➕ de abajo → Servicio.</span>
     </div>
     <div class="table-wrap">${tablaHTML({
       columns: [
@@ -44,7 +42,6 @@ export function render(el, ctx) {
   `;
 
   el.querySelector('#btn-nuevo').onclick = () => formToro(null, ctx);
-  el.querySelector('#btn-ronda').onclick = () => iniciarRonda(ctx, 'toros');
   el.querySelectorAll('[data-foto]').forEach(a => a.addEventListener('click', () => {
     const t = toros.find(x => x.uid === a.dataset.foto);
     if (t) abrirFoto(t, ctx);

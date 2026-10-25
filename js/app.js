@@ -14,8 +14,16 @@ import * as sanidad from './views/sanidad.js';
 import * as pesajes from './views/pesajes.js';
 import * as eventos from './views/eventos.js';
 import * as respaldo from './views/respaldo.js';
+import * as mas from './views/mas.js';
+import { abrirRegistrar, ejecutar } from './registrar.js';
 
-const VISTAS = { inicio: dashboard, vacas, toros, terneros, reproduccion, sanidad, pesajes, eventos, respaldo };
+const VISTAS = { inicio: dashboard, vacas, toros, terneros, reproduccion, sanidad, pesajes, eventos, respaldo, mas };
+
+// A qué botón de la barra de abajo pertenece cada pantalla.
+const GRUPO = { inicio: 'inicio', vacas: 'animales', terneros: 'animales', toros: 'animales',
+  reproduccion: 'reproduccion', mas: 'mas', sanidad: 'mas', pesajes: 'mas', eventos: 'mas', respaldo: 'mas' };
+const TITULO_MAS = { sanidad: '🩺 Sanidad', pesajes: '⚖️ Pesajes', eventos: '📋 Bitácora', respaldo: '💾 Respaldo' };
+let ultimoAnimales = 'vacas'; // "Animales" vuelve a la última que se miró (vacas, terneros o toros)
 
 const ctx = {
   state: null,
@@ -60,17 +68,43 @@ function renderVista({ forzar = false } = {}) {
   }
   const el = document.getElementById('view');
   const vista = VISTAS[ctx.vistaActual] || dashboard;
+  pintarSubnav();
   el.innerHTML = '';
   vista.render(el, ctx);
   window.scrollTo({ top: 0 });
 }
 
+// Debajo del encabezado: Vacas · Terneros · Toros (con cuántos hay), o el
+// regreso a "Más" en sanidad, pesajes, bitácora y respaldo.
+function pintarSubnav() {
+  const sub = document.getElementById('subnav');
+  const v = ctx.vistaActual, s = ctx.state;
+  let html = '';
+  if (GRUPO[v] === 'animales' && s) {
+    const n = {
+      vacas: s.vacas.filter(x => x.estado === 'ACTIVA' && !logic.esToro(x)).length,
+      terneros: s.terneros.filter(t => t.activo).length,
+      toros: s.vacas.filter(x => x.estado === 'ACTIVA' && logic.esToro(x)).length,
+    };
+    html = `<div class="seg">${[['vacas', 'Vacas'], ['terneros', 'Terneros'], ['toros', 'Toros']].map(([k, t]) =>
+      `<button type="button" data-nav="${k}" class="${k === v ? 'on' : ''}">${t} <span class="seg-n">${n[k]}</span></button>`).join('')}</div>`;
+  } else if (TITULO_MAS[v]) {
+    html = `<div class="subnav-fila"><button type="button" class="subnav-volver" data-nav="mas">‹ Más</button>
+      <span class="subnav-tit">${TITULO_MAS[v]}</span></div>`;
+  }
+  sub.innerHTML = html;
+  sub.hidden = !html;
+  document.documentElement.style.setProperty('--subnav-h', (html ? sub.offsetHeight : 0) + 'px');
+}
+
 function irA(nombre, opciones) {
+  if (nombre === 'animales') nombre = ultimoAnimales;
   if (!VISTAS[nombre]) return;
+  if (GRUPO[nombre] === 'animales') ultimoAnimales = nombre;
   ctx.vistaActual = nombre;
   ctx.opciones = opciones || null; // p. ej. { filtro: 'SIN_SERVICIO' }
-  document.querySelectorAll('.tabs .tab').forEach(t =>
-    t.classList.toggle('active', t.dataset.nav === nombre));
+  document.querySelectorAll('#bnav [data-nav]').forEach(t =>
+    t.classList.toggle('on', t.dataset.nav === GRUPO[nombre]));
   renderVista({ forzar: true });
 }
 
@@ -135,17 +169,31 @@ async function main() {
   window.addEventListener('resize', reflow);
   window.addEventListener('orientationchange', reflow);
 
-  // Navegación (pestañas y botones con data-nav)
-  document.getElementById('tabs').addEventListener('click', e => {
-    const tab = e.target.closest('[data-nav]');
-    if (tab) irA(tab.dataset.nav);
-  });
+  // Navegación: barra de abajo, Vacas · Terneros · Toros y "‹ Más".
+  for (const id of ['bnav', 'subnav']) {
+    document.getElementById(id).addEventListener('click', e => {
+      const b = e.target.closest('[data-nav]');
+      if (b) irA(b.dataset.nav);
+    });
+  }
+  document.getElementById('btn-registrar').addEventListener('click', () => abrirRegistrar(ctx));
   // Lupa de la cabecera: buscar cualquier animal desde cualquier pantalla.
   document.getElementById('btn-buscar').addEventListener('click', () => abrirBuscador(ctx));
-  document.querySelector('.topbar').addEventListener('click', e => {
-    const b = e.target.closest('[data-nav]');
-    if (b) irA(b.dataset.nav);
-  });
+
+  // Con el teclado abierto en el celular la barra de abajo estorba (se sube
+  // encima del teclado y tapa el campo): se esconde mientras se escribe.
+  const esCampo = n => n && n.matches && n.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select');
+  document.addEventListener('focusin', e => { if (esCampo(e.target)) document.body.classList.add('escribiendo'); });
+  document.addEventListener('focusout', () => setTimeout(() => {
+    if (!esCampo(document.activeElement)) document.body.classList.remove('escribiendo');
+  }, 120));
+
+  // Accesos directos del ícono de la app (mantenerlo presionado): ?a=parto…
+  const accion = new URLSearchParams(location.search).get('a');
+  if (accion) {
+    history.replaceState(null, '', location.pathname);
+    if (accion === 'buscar') abrirBuscador(ctx); else ejecutar(accion, ctx);
+  }
 
   // Service worker para funcionar sin internet
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

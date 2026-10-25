@@ -58,11 +58,11 @@ export function confirmar(msg, { peligro = false, okLabel = 'Sí, continuar' } =
  * opciones: [{ valor, texto, detalle, peligro }]. Devuelve el valor elegido,
  * o null si se cancela o se cierra la ventana.
  */
-export function preguntar({ titulo = '¿Qué pasó?', mensaje = '', opciones = [] }) {
+export function preguntar({ titulo = '¿Qué pasó?', mensaje = '', opciones = [], hoja = false }) {
   return new Promise(res => {
     let listo = false;
     const fin = v => { if (listo) return; listo = true; closeModal(); res(v); };
-    const modal = openModal({
+    const modal = (hoja ? comoHoja : x => x)(openModal({
       title: titulo,
       bodyHTML: `
         <div class="pregunta-msg">${mensaje}</div>
@@ -72,7 +72,7 @@ export function preguntar({ titulo = '¿Qué pasó?', mensaje = '', opciones = [
           </button>`).join('')}
         </div>
         <div class="modal-actions"><button type="button" class="btn btn-ghost" data-r="no">Cancelar</button></div>`,
-    });
+    }));
     modal.querySelectorAll('[data-i]').forEach(b => { b.onclick = () => fin(opciones[Number(b.dataset.i)].valor); });
     modal.querySelector('[data-r="no"]').onclick = () => fin(null);
     modal.querySelector('.modal-close').addEventListener('click', () => fin(null));
@@ -208,7 +208,11 @@ export function formModal({ title, fields, submitLabel = 'Guardar', onSubmit, af
 // En el celular la tabla se vuelve tarjetas (una por fila): cada celda lleva
 // su etiqueta en data-label y el CSS hace el resto. Las celdas vacías se
 // ocultan para no llenar la tarjeta de rayas.
-export function tablaHTML({ columns, rows, rowAttr, emptyMsg = 'No hay registros.', cards = true }) {
+// Con fila(r) → { avatar, titulo, detalle, barra, lado } el celular muestra en
+// cambio una lista de filas de 64 px (la tabla queda para pantallas anchas):
+// 58 vacas pasan de 18 pantallas de scroll a unas 5. grupo(r) pone un
+// encabezado fijo cada vez que cambia (p. ej. la fecha).
+export function tablaHTML({ columns, rows, rowAttr, emptyMsg = 'No hay registros.', cards = true, fila, grupo }) {
   if (!rows.length) return `<div class="empty-note" style="padding:18px;">${esc(emptyMsg)}</div>`;
   const head = columns.map(c => `<th${c.num ? ' class="num"' : ''}>${esc(c.label)}</th>`).join('');
   const body = rows.map(r => {
@@ -219,8 +223,48 @@ export function tablaHTML({ columns, rows, rowAttr, emptyMsg = 'No hay registros
     }).join('');
     return `<tr ${rowAttr ? rowAttr(r) : ''}>${tds}</tr>`;
   }).join('');
-  return `<table${cards ? ' class="t-cards"' : ''}><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  const tabla = `<table class="${fila ? 't-ancho' : (cards ? 't-cards' : '')}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  if (!fila) return tabla;
+  let ultimo = null;
+  const lista = rows.map(r => {
+    let cab = '';
+    if (grupo) {
+      const g = grupo(r);
+      if (g !== ultimo) { ultimo = g; cab = `<div class="lc-grupo">${esc(g)}</div>`; }
+    }
+    const f = fila(r);
+    return `${cab}<div ${conClase(rowAttr ? rowAttr(r) : '', 'lc-row')} tabindex="0">
+      ${f.avatar || ''}
+      <span class="lc-txt"><span class="lc-tit">${f.titulo}</span>${f.detalle ? `<span class="lc-det">${f.detalle}</span>` : ''}${f.barra
+        ? `<span class="lc-barra ${f.barra.tono || ''}"><i style="width:${Math.max(3, Math.min(100, f.barra.pct))}%"></i></span>` : ''}</span>
+      ${f.lado ? `<span class="lc-lado">${f.lado}</span>` : ''}
+    </div>`;
+  }).join('');
+  return tabla + `<div class="lista-c">${lista}</div>`;
 }
+
+// Agrega una clase a un texto de atributos que puede traer ya class="…".
+const conClase = (attr, cls) => (/class="/.test(attr) ? attr.replace('class="', `class="${cls} `) : `${attr} class="${cls}"`);
+
+// ¿El toque vino de la lista del celular (y no de la tabla de pantalla ancha)?
+export const esFilaCelular = nodo => !!(nodo && nodo.classList && nodo.classList.contains('lc-row'));
+
+// Etiqueta de estado redonda para la lista del celular. tono: prenada,
+// atrasada, palpar, sin, descanso, ok, gris.
+export const chipEstado = (texto, tono = 'gris') => `<span class="estado-chip ec-${tono}">${esc(texto)}</span>`;
+
+// Fila de filtros en chips (reemplaza los menús desplegables): se ven todos de
+// una y se cambian con un toque. opciones: [{ valor, texto, n }]
+export const chipsHTML = (id, opciones, actual) => `<div class="chips" id="${id}">${opciones.map(o =>
+  `<button type="button" class="chip${String(o.valor) === String(actual) ? ' on' : ''}" data-valor="${esc(o.valor)}">${esc(o.texto)}${o.n != null ? ` <span class="chip-n">${o.n}</span>` : ''}</button>`).join('')}</div>`;
+
+export function alTocarChip(el, id, fn) {
+  const c = el.querySelector('#' + id);
+  if (c) c.addEventListener('click', e => { const b = e.target.closest('[data-valor]'); if (b) fn(b.dataset.valor); });
+}
+
+// Ventanas que salen de abajo, cerca del pulgar (menús y el botón Registrar).
+export function comoHoja(modal) { modal.parentElement.classList.add('sheet'); return modal; }
 
 // Al escribir en un buscador NO se puede redibujar la vista entera: en el
 // celular eso reemplaza el campo y cierra el teclado a cada letra. Se dibuja

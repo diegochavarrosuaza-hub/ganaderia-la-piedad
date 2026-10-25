@@ -2,7 +2,7 @@
 // por chapeta ("43" encuentra la 043), por nombre ("mariposa"), por código,
 // por la cría o, en los terneros, por el número de la madre.
 import { esc, fmtFecha, edadTexto } from './util.js';
-import { openModal, closeModal, badge } from './ui.js';
+import { openModal, closeModal, badge, toast } from './ui.js';
 import * as logic from './logic.js';
 import { avatarHTML } from './fotos.js';
 import { abrirFichaVaca, abrirFichaTernero } from './fichas.js';
@@ -100,4 +100,46 @@ export function abrirBuscador(ctx) {
   });
   pintar();
   setTimeout(() => q.focus(), 60);
+}
+
+/*
+ * Elegir una vaca con buscador (para lo que pide primero "¿cuál vaca?", como
+ * la palpación desde el botón Registrar). Devuelve la chapeta, o null si se
+ * cierra. filtro(v) deja solo las que sirven para esa acción.
+ */
+export function elegirVaca(ctx, { titulo = '¿Cuál vaca?', filtro = () => true, vacio = 'No hay vacas para elegir.' } = {}) {
+  const { state } = ctx;
+  const vacas = state.vacas.filter(v => v.estado === 'ACTIVA' && !logic.esToro(v) && filtro(v))
+    .sort((a, b) => String(a.chapeta).localeCompare(String(b.chapeta), 'es', { numeric: true }));
+  if (!vacas.length) { toast(vacio, 'info'); return Promise.resolve(null); }
+  return new Promise(res => {
+    let listo = false;
+    const fin = v => { if (listo) return; listo = true; closeModal(); res(v); };
+    const modal = openModal({
+      title: titulo,
+      bodyHTML: `
+        <input type="search" class="search buscador-q" id="eq" placeholder="Número de chapeta o nombre…"
+               autocomplete="off" enterkeyhint="search">
+        <div class="buscador-res" id="eres"></div>`,
+    });
+    const q = modal.querySelector('#eq');
+    const res_ = modal.querySelector('#eres');
+    const pintar = () => {
+      const t = q.value;
+      const lista = vacas.filter(v => coincide(v, t)).sort((a, b) => exacto(a, t) - exacto(b, t));
+      res_.innerHTML = lista.length ? lista.map(v => filaVaca(state, v)).join('')
+        : '<div class="empty-note">Ninguna vaca de esta lista coincide.</div>';
+    };
+    res_.addEventListener('click', e => { const it = e.target.closest('[data-tipo]'); if (it) fin(it.dataset.id); });
+    q.addEventListener('input', pintar);
+    q.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const primero = res_.querySelector('[data-tipo]');
+      if (primero) fin(primero.dataset.id);
+    });
+    modal.querySelector('.modal-close').addEventListener('click', () => fin(null));
+    modal.parentElement.addEventListener('click', e => { if (e.target === modal.parentElement) fin(null); });
+    pintar();
+  });
 }

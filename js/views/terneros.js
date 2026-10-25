@@ -1,10 +1,9 @@
 // Vista Terneros — listado con peso y crecimiento
 import { fmtFecha, fmtNum, esc, edadTexto } from '../util.js';
-import { tablaHTML, badge, redibujarSoloTabla } from '../ui.js';
+import { tablaHTML, badge, redibujarSoloTabla, chipsHTML, alTocarChip } from '../ui.js';
 import { gdpDe } from '../logic.js';
-import { formNuevoTernero, formPesaje } from '../forms.js';
 import { abrirFichaTernero } from '../fichas.js';
-import { avatarHTML, iniciarRonda } from '../fotos.js';
+import { avatarHTML } from '../fotos.js';
 import { coincide } from '../buscar.js';
 
 let filtro = { q: '', estado: 'vivos' };
@@ -19,19 +18,15 @@ export function render(el, ctx) {
   if (filtro.q) filas = filas.filter(t => coincide(t, filtro.q));
 
   el.innerHTML = `
-    <div class="hint">💡 <span>Toca un ternero para ver su <b>curva de crecimiento</b> y registrar pesajes, ventas o salidas.</span></div>
+    ${chipsHTML('t-chips', [
+      { valor: 'vivos', texto: 'Vivos', n: state.terneros.filter(t => t.activo).length },
+      { valor: 'vendidos', texto: 'Vendidos' },
+      { valor: 'fallecidos', texto: 'Fallecidos' },
+      { valor: 'novillas', texto: 'Pasaron a vacas' },
+      { valor: '', texto: 'Todos' },
+    ], filtro.estado)}
     <div class="toolbar">
-      <button class="btn btn-primary" id="btn-nuevo">➕ Nuevo ternero</button>
-      <button class="btn btn-ghost" id="btn-pesar">⚖️ Registrar pesaje</button>
-      <button class="btn btn-ghost" id="btn-ronda">📷 Ronda de fotos</button>
-      <input class="search" id="t-q" placeholder="🔍 Nombre, madre…" value="${esc(filtro.q)}">
-      <select class="filter-sel" id="t-estado">
-        <option value="vivos" ${filtro.estado === 'vivos' ? 'selected' : ''}>Vivos</option>
-        <option value="vendidos" ${filtro.estado === 'vendidos' ? 'selected' : ''}>Vendidos</option>
-        <option value="fallecidos" ${filtro.estado === 'fallecidos' ? 'selected' : ''}>Fallecidos</option>
-        <option value="novillas" ${filtro.estado === 'novillas' ? 'selected' : ''}>🐄 Pasaron a vacas</option>
-        <option value="" ${filtro.estado === '' ? 'selected' : ''}>Todos</option>
-      </select>
+      <input class="search" id="t-q" type="search" placeholder="🔍 Nombre, madre…" value="${esc(filtro.q)}">
       <span class="muted" style="font-size:13px;">${filas.length} terneros</span>
     </div>
 
@@ -51,15 +46,19 @@ export function render(el, ctx) {
       ],
       rows: filas,
       rowAttr: t => `class="row-click" data-nombre="${esc(t.nombre)}"`,
+      fila: t => ({
+        avatar: avatarHTML(state, t, { tam: 'sm' }),
+        titulo: `<b>${esc(t.nombre)}</b>${t.sexo ? ` <span class="muted">· ${esc(String(t.sexo).toLowerCase())}</span>` : ''}`,
+        detalle: [t.codigoMadre ? 'cría de la ' + esc(t.codigoMadre) : (t.origen === 'COMPRADO' ? 'llegó de afuera' : ''),
+          t.fechaNac ? edadTexto(t.fechaNac) : ''].filter(Boolean).join(' · '),
+        lado: t.activo ? (t.ultimoPeso ? `<b>${fmtNum(t.ultimoPeso, 1)} kg</b>` : '') : badge(t.tipoSalida || 'NO'),
+      }),
       emptyMsg: 'No hay terneros con ese filtro.',
     })}</div>
   `;
 
-  el.querySelector('#btn-nuevo').onclick = () => formNuevoTernero(ctx);
-  el.querySelector('#btn-ronda').onclick = () => iniciarRonda(ctx, 'terneros');
-  el.querySelector('#btn-pesar').onclick = () => formPesaje(ctx);
   el.querySelector('#t-q').oninput = e => { filtro.q = e.target.value; redibujarSoloTabla(el, t => render(t, ctx)); };
-  el.querySelector('#t-estado').onchange = e => { filtro.estado = e.target.value; render(el, ctx); };
-  el.querySelectorAll('tr[data-nombre]').forEach(tr =>
+  alTocarChip(el, 't-chips', v => { filtro.estado = v; render(el, ctx); });
+  el.querySelectorAll('[data-nombre]').forEach(tr =>
     tr.addEventListener('click', () => abrirFichaTernero(tr.dataset.nombre, ctx)));
 }
