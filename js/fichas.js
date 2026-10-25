@@ -4,7 +4,7 @@ import { openModal, closeModal, badge } from './ui.js';
 import * as logic from './logic.js';
 import { sparkline } from './charts.js';
 import * as forms from './forms.js';
-import { imprimirFicha } from './print.js';
+import { imprimir, imprimirFicha, construirHojaVidaVaca } from './print.js';
 import * as fotos from './fotos.js';
 
 export function abrirFichaVaca(chapeta, ctx) {
@@ -127,12 +127,9 @@ export function abrirFichaVaca(chapeta, ctx) {
   modal.querySelectorAll('[data-f]').forEach(b =>
     b.addEventListener('click', () => {
       if (b.dataset.f === 'pdf') {
-        // En papel va el historial completo, no solo los últimos 12 eventos.
-        const completo = cuerpo.replace(
-          seccion('📋 Últimos eventos', eventos.map(filaEvento), 'Sin eventos.'),
-          seccion('📋 Historial completo', todosEventos.map(filaEvento), 'Sin eventos.'));
-        return conFotoParaPDF(vaca, completo).then(html =>
-          imprimirFicha('vaca-' + vaca.chapeta, `Hoja de vida — Vaca ${vaca.chapeta}`, html));
+        // La hoja de vida en papel tiene su propio diseño (no es la ficha sin botones).
+        return fotos.fotoGrande(vaca).then(foto =>
+          imprimir('vaca-' + vaca.chapeta, `Hoja de vida — Vaca ${vaca.chapeta}`, construirHojaVidaVaca(state, vaca, foto || '')));
       }
       closeModal(); acc[b.dataset.f]();
     }));

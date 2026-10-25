@@ -1,6 +1,6 @@
 // Service worker — deja la app disponible sin internet.
 // Al cambiar cualquier archivo de la app, sube la versión para que se actualice.
-const CACHE = 'la-piedad-v32';
+const CACHE = 'la-piedad-v33';
 const ARCHIVOS = [
   './',
   './index.html',

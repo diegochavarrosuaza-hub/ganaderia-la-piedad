@@ -6,7 +6,9 @@ import { abrirFichaTernero } from '../fichas.js';
 import { avatarHTML } from '../fotos.js';
 import { coincide } from '../buscar.js';
 
-let filtro = { q: '', estado: 'vivos' };
+let filtro = { q: '', estado: 'vivos', sexo: '' };
+const esHembra = t => /^h/i.test(t.sexo || '');
+const esMacho = t => /^m/i.test(t.sexo || '');
 
 export function render(el, ctx) {
   const { state } = ctx;
@@ -15,6 +17,10 @@ export function render(el, ctx) {
   else if (filtro.estado === 'vendidos') filas = filas.filter(t => t.tipoSalida === 'VENDIDO');
   else if (filtro.estado === 'fallecidos') filas = filas.filter(t => t.tipoSalida === 'FALLECIDO');
   else if (filtro.estado === 'novillas') filas = filas.filter(t => t.tipoSalida === 'NOVILLA');
+  // Sexo: los conteos de los chips salen de lo que deja el filtro de estado.
+  const porEstado = filas;
+  if (filtro.sexo === 'H') filas = filas.filter(esHembra);
+  else if (filtro.sexo === 'M') filas = filas.filter(esMacho);
   if (filtro.q) filas = filas.filter(t => coincide(t, filtro.q));
 
   el.innerHTML = `
@@ -25,9 +31,14 @@ export function render(el, ctx) {
       { valor: 'novillas', texto: 'Pasaron a vacas' },
       { valor: '', texto: 'Todos' },
     ], filtro.estado)}
+    ${chipsHTML('t-sexo', [
+      { valor: '', texto: 'Hembras y machos' },
+      { valor: 'H', texto: 'Terneras', n: porEstado.filter(esHembra).length },
+      { valor: 'M', texto: 'Machos', n: porEstado.filter(esMacho).length },
+    ], filtro.sexo)}
     <div class="toolbar">
       <input class="search" id="t-q" type="search" placeholder="🔍 Nombre, madre…" value="${esc(filtro.q)}">
-      <span class="muted" style="font-size:13px;">${filas.length} terneros</span>
+      <span class="muted" style="font-size:13px;">${filas.length} ${filtro.sexo === 'H' ? (filas.length === 1 ? 'ternera' : 'terneras') : (filas.length === 1 ? 'ternero' : 'terneros')}</span>
     </div>
 
     <div class="table-wrap">${tablaHTML({
@@ -59,6 +70,7 @@ export function render(el, ctx) {
 
   el.querySelector('#t-q').oninput = e => { filtro.q = e.target.value; redibujarSoloTabla(el, t => render(t, ctx)); };
   alTocarChip(el, 't-chips', v => { filtro.estado = v; render(el, ctx); });
+  alTocarChip(el, 't-sexo', v => { filtro.sexo = v; render(el, ctx); });
   el.querySelectorAll('[data-nombre]').forEach(tr =>
     tr.addEventListener('click', () => abrirFichaTernero(tr.dataset.nombre, ctx)));
 }

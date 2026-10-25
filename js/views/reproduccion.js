@@ -6,6 +6,7 @@ import { kpisReproduccion, confirmarServicio, TIPO_SERVICIO, DIAS_GESTACION,
 import { ponerseAlDia, formParto, formEditarPrenez, formEditarServicio } from '../forms.js';
 import { abrirFichaVaca } from '../fichas.js';
 import { coincide } from '../buscar.js';
+import { imprimir, construirListaPalpacion } from '../print.js';
 
 // seg: qué parte se ve — 'prenadas', 'palpar' (servicios pendientes) o 'historial'.
 let filtro = { q: '', seg: 'prenadas' };
@@ -141,6 +142,7 @@ export function render(el, ctx) {
     </div>
     ${filtro.seg === 'prenadas' ? '<p class="nota-lista">Ordenadas por fecha de parto. La barra muestra cuánto va de la gestación.</p>' : ''}
     ${filtro.seg === 'palpar' ? `<p class="nota-lista">Los más viejos primero. Se palpa a los ${aj.diasPalpar} días del servicio. Toca uno para marcar preñada o vacía.</p>` : ''}
+    ${filtro.seg === 'palpar' ? '<div class="fab-row"><button class="btn btn-ghost btn-sm" id="btn-lista-palpar">🖨️ Lista para palpar (PDF)</button></div>' : ''}
     <div class="table-wrap">${cuerpo}</div>
   `;
 
@@ -148,6 +150,9 @@ export function render(el, ctx) {
     const b = e.target.closest('[data-seg]');
     if (b) { filtro.seg = b.dataset.seg; render(el, ctx); }
   });
+  const bPalpar = el.querySelector('#btn-lista-palpar');
+  if (bPalpar) bPalpar.onclick = () => imprimir('palpacion-' + hoyISO(), 'Vacas sin preñar', construirListaPalpacion(ctx.state),
+    { subtitulo: 'Lista para el día de palpación' });
   el.querySelector('#r-q').oninput = e => { filtro.q = e.target.value; redibujarSoloTabla(el, t => render(t, ctx)); };
 
   el.querySelectorAll('[data-edp]').forEach(b => b.addEventListener('click', e => {

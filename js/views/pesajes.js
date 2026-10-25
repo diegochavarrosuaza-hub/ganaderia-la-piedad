@@ -46,9 +46,20 @@ export function render(el, ctx) {
   `;
 
   el.querySelector('#btn-masivo').onclick = () => pesajeMasivo(ctx);
-  el.querySelector('#btn-lista').onclick = () =>
-    imprimir('lista-bascula-' + hoyISO(), 'Lista para el día de báscula', construirListaBascula(state),
-      { subtitulo: `${state.terneros.filter(t => t.activo).length} terneros vivos` });
+  el.querySelector('#btn-lista').onclick = async () => {
+    const vivos = state.terneros.filter(t => t.activo);
+    const nH = vivos.filter(t => /^h/i.test(t.sexo || '')).length;
+    const sexo = await preguntar({ titulo: '🖨️ ¿A quiénes va a pesar?', hoja: true, opciones: [
+      { texto: `Todos (${vivos.length})`, valor: 'todos' },
+      { texto: `Solo terneras (${nH})`, valor: 'H' },
+      { texto: `Solo machos (${vivos.length - nH})`, valor: 'M' },
+    ] });
+    if (!sexo) return;
+    const sexoBuscado = sexo === 'todos' ? '' : sexo;
+    const quien = { todos: 'terneros', H: 'terneras', M: 'machos' }[sexo];
+    imprimir('lista-bascula-' + (sexoBuscado ? quien + '-' : '') + hoyISO(), 'Día de báscula', construirListaBascula(state, { sexo: sexoBuscado }),
+      { subtitulo: `${sexo === 'todos' ? vivos.length : sexo === 'H' ? nH : vivos.length - nH} ${quien}` });
+  };
   el.querySelectorAll('[data-nombre]').forEach(tr =>
     tr.addEventListener('click', async e => {
       if (e.target.closest('button')) return;
