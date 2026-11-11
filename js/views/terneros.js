@@ -1,12 +1,12 @@
 // Vista Terneros — listado con peso y crecimiento
 import { fmtFecha, fmtNum, esc, edadTexto } from '../util.js';
-import { tablaHTML, badge, redibujarSoloTabla, chipsHTML, alTocarChip } from '../ui.js';
+import { tablaHTML, badge, redibujarSoloTabla, chipsHTML, alTocarChip, mesHTML, alTocarMes, enMes } from '../ui.js';
 import { gdpDe } from '../logic.js';
 import { abrirFichaTernero } from '../fichas.js';
 import { avatarHTML } from '../fotos.js';
 import { coincide } from '../buscar.js';
 
-let filtro = { q: '', estado: 'vivos', sexo: '' };
+let filtro = { q: '', estado: 'vivos', sexo: '', mes: '' };
 const esHembra = t => /^h/i.test(t.sexo || '');
 const esMacho = t => /^m/i.test(t.sexo || '');
 
@@ -21,6 +21,9 @@ export function render(el, ctx) {
   const porEstado = filas;
   if (filtro.sexo === 'H') filas = filas.filter(esHembra);
   else if (filtro.sexo === 'M') filas = filas.filter(esMacho);
+  // Mes de nacimiento: los conteos del calendario salen de lo que dejan estado y sexo.
+  const antesDelMes = filas;
+  if (filtro.mes) filas = filas.filter(t => enMes(t.fechaNac, filtro.mes));
   if (filtro.q) filas = filas.filter(t => coincide(t, filtro.q));
 
   el.innerHTML = `
@@ -38,6 +41,7 @@ export function render(el, ctx) {
     ], filtro.sexo)}
     <div class="toolbar">
       <input class="search" id="t-q" type="search" placeholder="🔍 Nombre, madre…" value="${esc(filtro.q)}">
+      ${mesHTML('t-mes', filtro.mes, 'Nacieron en')}
       <span class="muted" style="font-size:13px;">${filas.length} ${filtro.sexo === 'H' ? (filas.length === 1 ? 'ternera' : 'terneras') : (filas.length === 1 ? 'ternero' : 'terneros')}</span>
     </div>
 
@@ -71,6 +75,8 @@ export function render(el, ctx) {
   el.querySelector('#t-q').oninput = e => { filtro.q = e.target.value; redibujarSoloTabla(el, t => render(t, ctx)); };
   alTocarChip(el, 't-chips', v => { filtro.estado = v; render(el, ctx); });
   alTocarChip(el, 't-sexo', v => { filtro.sexo = v; render(el, ctx); });
+  alTocarMes(el, 't-mes', { valor: filtro.mes, titulo: filtro.sexo === 'H' ? '¿Terneras nacidas en qué mes?' : '¿Nacidos en qué mes?',
+    fechas: () => antesDelMes.map(t => t.fechaNac) }, v => { filtro.mes = v; render(el, ctx); });
   el.querySelectorAll('[data-nombre]').forEach(tr =>
     tr.addEventListener('click', () => abrirFichaTernero(tr.dataset.nombre, ctx)));
 }

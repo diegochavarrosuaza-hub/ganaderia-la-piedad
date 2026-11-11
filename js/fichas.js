@@ -6,6 +6,7 @@ import { sparkline } from './charts.js';
 import * as forms from './forms.js';
 import { imprimir, imprimirFicha, construirHojaVidaVaca } from './print.js';
 import * as fotos from './fotos.js';
+import { formSincronizar, textoCiclo } from './ciclo.js';
 
 export function abrirFichaVaca(chapeta, ctx) {
   const { state } = ctx;
@@ -37,6 +38,7 @@ export function abrirFichaVaca(chapeta, ctx) {
       // Aunque no figure preñada, si parió se registra: la app pregunta de qué preñez venía.
       principales.push(`<button class="btn btn-pink btn-sm" data-f="parto">🍼 Parió</button>`);
       principales.push(`<button class="btn btn-warn btn-sm" data-f="mn">🐂 Monta con toro</button>`);
+      if (!logic.cicloDe(state, chapeta)) principales.push(`<button class="btn btn-ciclo btn-sm" data-f="ciclo">🗓️ Poner en ciclo</button>`);
       principales.push(`<button class="btn btn-blue btn-sm" data-f="ia">💉 Inseminar</button>`);
       principales.push(`<button class="btn btn-blue btn-sm" data-f="te">🔬 Transferencia</button>`);
     }
@@ -69,6 +71,7 @@ export function abrirFichaVaca(chapeta, ctx) {
         ${prenezActiva ? `<div class="fd"><b>Parto probable</b>🍼 ${fmtFecha(prenezActiva.fechaProbParto)}</div>` : ''}
         ${(() => {
           const r = logic.estadoReproductivo(state, vaca);
+          if (r.estado === 'EN_CICLO') return `<div class="fd"><b>Reproducción</b>🗓️ en ciclo · ${esc(textoCiclo(r))}</div>`;
           if (r.estado === 'SIN_SERVICIO') return `<div class="fd"><b>Reproducción</b>⏰ ${r.diasVacia} días sin servicio</div>`;
           if (r.estado === 'ESPERANDO') return `<div class="fd"><b>Reproducción</b>⏳ esperando confirmación (${r.diasServicio} d)</div>`;
           if (r.estado === 'DESCANSO') return `<div class="fd"><b>Reproducción</b>descansando (${r.diasVacia} d posparto)</div>`;
@@ -123,6 +126,7 @@ export function abrirFichaVaca(chapeta, ctx) {
     fallecer: () => forms.formEstadoVaca(vaca, 'FALLECIDA', ctx),
     editar: () => forms.formEditarVaca(vaca, ctx),
     vacuna: () => forms.formAplicacion(ctx, { soloAnimal: vaca }),
+    ciclo: () => formSincronizar(ctx, { chapetas: [vaca.chapeta] }),
   };
   modal.querySelectorAll('[data-f]').forEach(b =>
     b.addEventListener('click', () => {

@@ -1,15 +1,19 @@
 // Vista Reproducción — preñeces activas, servicios por palpar e historial
 import { fmtFecha, esc, diasEntre, hoyISO } from '../util.js';
-import { tablaHTML, badge, toast, confirmar, preguntar, chipEstado, esFilaCelular, redibujarSoloTabla } from '../ui.js';
+import { tablaHTML, badge, toast, confirmar, preguntar, chipEstado, esFilaCelular, redibujarSoloTabla,
+         mesHTML, alTocarMes, enMes, celebrar } from '../ui.js';
 import { kpisReproduccion, confirmarServicio, TIPO_SERVICIO, DIAS_GESTACION,
-         origenDe, ORIGEN_PRENEZ, ajustes, prenezActivaDe, reatribuirPrenez, perderPrenez } from '../logic.js';
+         origenDe, ORIGEN_PRENEZ, ajustes, prenezActivaDe, reatribuirPrenez, perderPrenez, lotesActivos } from '../logic.js';
 import { ponerseAlDia, formParto, formEditarPrenez, formEditarServicio } from '../forms.js';
 import { abrirFichaVaca } from '../fichas.js';
 import { coincide } from '../buscar.js';
 import { imprimir, construirListaPalpacion } from '../print.js';
+import { formSincronizar, lotesHTML, conectarLotes } from '../ciclo.js';
 
-// seg: qué parte se ve — 'prenadas', 'palpar' (servicios pendientes) o 'historial'.
-let filtro = { q: '', seg: 'prenadas' };
+// seg: qué parte se ve — 'prenadas', 'ciclo' (vacas sincronizadas), 'palpar'
+// (servicios pendientes) o 'historial'. mes: el filtro de mes de cada parte.
+let filtro = { q: '', seg: 'prenadas', mes: { prenadas: '', palpar: '', historial: '' } };
+const VERBO_MES = { prenadas: 'Paren en', palpar: 'Servicio de', historial: 'Servicio de' };
 
 export function render(el, ctx) {
   const { state } = ctx;
@@ -21,20 +25,25 @@ export function render(el, ctx) {
 
   // El buscador filtra por la vaca (número o nombre).
   const pasa = chapeta => !filtro.q || coincide(vaca(chapeta) || { chapeta }, filtro.q);
-  const activas = state.prenez.filter(p => p.estado === 'PREÑADA' && pasa(p.chapeta))
+  const activasTodas = state.prenez.filter(p => p.estado === 'PREÑADA' && pasa(p.chapeta))
     .sort((a, b) => (a.fechaProbParto || '').localeCompare(b.fechaProbParto || ''));
   const todos = state.servicios.filter(s => pasa(s.chapeta));
-  const pendientes = todos.filter(s => s.resultado === 'PENDIENTE')
+  const pendTodos = todos.filter(s => s.resultado === 'PENDIENTE')
     .sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')); // los más viejos primero: ya toca palparlos
-  const historial = todos.filter(s => s.resultado !== 'PENDIENTE')
+  const histTodos = todos.filter(s => s.resultado !== 'PENDIENTE')
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  // Filtro de mes: preñadas por mes de parto; servicios por el mes en que se hicieron.
+  const activas = activasTodas.filter(p => enMes(p.fechaProbParto, filtro.mes.prenadas));
+  const pendientes = pendTodos.filter(s => enMes(s.fecha, filtro.mes.palpar));
+  const historial = histTodos.filter(s => enMes(s.fecha, filtro.mes.historial));
+  const enCiclo = lotesActivos(state).reduce((n, x) => n + x.vacas.length, 0);
   const nPend = state.servicios.filter(s => s.resultado === 'PENDIENTE').length;
 
   // Éxito por método: solo los que ya tienen palpaciones confirmadas.
   const tasas = [['monta', k.tasaMN], ['inseminación', k.tasaIA], ['transferencia', k.tasaTE]]
     .filter(([, t]) => t).map(([n, t]) => `${n} <b>${t.pct}%</b> <span class="muted">(${t.n})</span>`);
 
-  const segs = [['prenadas', `Preñadas ${k.prenadas}`], ['palpar', `Por palpar ${nPend}`], ['historial', 'Historial']];
+  const segs = [['prenadas', `Preñadas ${k.prenadas}`], ['ciclo', `En ciclo ${enCiclo}`], ['palpar', `Por palpar ${nPend}`], ['historial', 'Historial']];
   const listoPalpar = s => { const d = diasEntre(s.fecha, hoyISO()); return d != null && d >= aj.diasPalpar; };
 
   const tablaPrenadas = () => tablaHTML({
@@ -132,12 +141,31 @@ export function render(el, ctx) {
 
   const cuerpo = filtro.seg === 'palpar' ? tablaServicios(pendientes, true)
     : filtro.seg === 'historial' ? tablaServicios(historial, false) : tablaPrenadas();
+  const nLista = { prenadas: activas.length, palpar: pendientes.length, historial: historial.length }[filtro.seg];
+
+  // «En ciclo» no es una tabla: son los lotes con su línea de pasos.
+  if (filtro.seg === 'ciclo') {
+    el.innerHTML = `
+      <div class="seg seg-claro seg-4" id="r-seg">${segs.map(([v, t]) =>
+        `<button type="button" data-seg="${v}" class="${filtro.seg === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="fab-row"><button class="btn btn-ciclo" id="btn-sincronizar">🗓️ Poner vacas en ciclo</button></div>
+      ${lotesHTML(state)}`;
+    el.querySelector('#r-seg').addEventListener('click', e => {
+      const b = e.target.closest('[data-seg]');
+      if (b) { filtro.seg = b.dataset.seg; render(el, ctx); }
+    });
+    el.querySelector('#btn-sincronizar').onclick = () => formSincronizar(ctx);
+    conectarLotes(el, ctx);
+    return;
+  }
 
   el.innerHTML = `
-    <div class="seg seg-claro" id="r-seg">${segs.map(([v, t]) =>
+    <div class="seg seg-claro seg-4" id="r-seg">${segs.map(([v, t]) =>
       `<button type="button" data-seg="${v}" class="${filtro.seg === v ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div class="toolbar">
       <input class="search" id="r-q" type="search" placeholder="🔍 Buscar vaca por número o nombre…" value="${esc(filtro.q)}">
+      ${mesHTML('r-mes', filtro.mes[filtro.seg], VERBO_MES[filtro.seg])}
+      ${filtro.mes[filtro.seg] ? `<span class="cuenta-mes"><b>${nLista}</b> en ese mes</span>` : ''}
       ${tasas.length ? `<span class="tasas">Éxito: ${tasas.join(' · ')}</span>` : ''}
     </div>
     ${filtro.seg === 'prenadas' ? '<p class="nota-lista">Ordenadas por fecha de parto. La barra muestra cuánto va de la gestación.</p>' : ''}
@@ -153,6 +181,11 @@ export function render(el, ctx) {
   const bPalpar = el.querySelector('#btn-lista-palpar');
   if (bPalpar) bPalpar.onclick = () => imprimir('palpacion-' + hoyISO(), 'Vacas sin preñar', construirListaPalpacion(ctx.state),
     { subtitulo: 'Lista para el día de palpación' });
+  alTocarMes(el, 'r-mes', { valor: filtro.mes[filtro.seg],
+    titulo: filtro.seg === 'prenadas' ? '¿Las que paren en qué mes?' : '¿Servicios de qué mes?',
+    fechas: () => (filtro.seg === 'prenadas' ? activasTodas.map(p => p.fechaProbParto)
+      : (filtro.seg === 'palpar' ? pendTodos : histTodos).map(s => s.fecha)) },
+    v => { filtro.mes[filtro.seg] = v; render(el, ctx); });
   el.querySelector('#r-q').oninput = e => { filtro.q = e.target.value; redibujarSoloTabla(el, t => render(t, ctx)); };
 
   el.querySelectorAll('[data-edp]').forEach(b => b.addEventListener('click', e => {
@@ -227,7 +260,8 @@ async function confirmarResultado(s, resultado, ctx) {
       } else {
         await perderPrenez(s.chapeta, { fecha: s.fecha, causa: 'Quedó preñada de nuevo', exceptoId: s.id });
         const x = await confirmarServicio(s, 'PREÑADA');
-        toast(`Vaca ${s.chapeta} preñada de nuevo 🎉 Parto esperado: ${fmtFecha(x.fechaProbParto)}.`);
+        celebrar({ tono: 'rosa', encabezado: 'Preñez confirmada', titulo: `¡La ${s.chapeta} está preñada!`,
+          detalle: `Parto esperado el ${fmtFecha(x.fechaProbParto)}` });
       }
     } catch (err) {
       toast(err.message, 'error');
@@ -240,9 +274,12 @@ async function confirmarResultado(s, resultado, ctx) {
   if (!(await confirmar(msg, { okLabel: resultado === 'PREÑADA' ? 'Sí, preñada' : 'Sí, vacía' }))) return;
   try {
     const r = await confirmarServicio(s, resultado);
-    toast(resultado === 'PREÑADA'
-      ? `Vaca ${s.chapeta} preñada 🎉 Parto esperado: ${fmtFecha(r.fechaProbParto)}.`
-      : `Servicio de la vaca ${s.chapeta} marcado como vacío.`);
+    if (resultado === 'PREÑADA') {
+      celebrar({ tono: 'rosa', encabezado: 'Preñez confirmada', titulo: `¡La ${s.chapeta} está preñada!`,
+        detalle: `Parto esperado el ${fmtFecha(r.fechaProbParto)}` });
+    } else {
+      toast(`Servicio de la vaca ${s.chapeta} marcado como vacío.`, 'info');
+    }
   } catch (err) {
     toast(err.message, 'error');
   }

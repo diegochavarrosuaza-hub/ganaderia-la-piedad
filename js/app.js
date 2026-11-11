@@ -106,6 +106,11 @@ function irA(nombre, opciones) {
   document.querySelectorAll('#bnav [data-nav]').forEach(t =>
     t.classList.toggle('on', t.dataset.nav === GRUPO[nombre]));
   renderVista({ forzar: true });
+  // Al cambiar de pantalla el contenido entra suave (no al refrescar ni al filtrar).
+  const vista = document.getElementById('view');
+  vista.classList.remove('entra');
+  void vista.offsetWidth;
+  vista.classList.add('entra');
 }
 
 async function main() {

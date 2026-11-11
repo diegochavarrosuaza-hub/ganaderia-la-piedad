@@ -5,6 +5,7 @@ import { kpisHato, nacimientosPorMes, geneticasHato, alertas, TIPO_SERVICIO, pre
 import { imprimir, construirInformeGeneral } from '../print.js';
 import { abrirFichaVaca } from '../fichas.js';
 import { formParto } from '../forms.js';
+import { fechaDia } from '../ciclo.js';
 
 export function render(el, ctx) {
   const { state } = ctx;
@@ -15,7 +16,7 @@ export function render(el, ctx) {
 
   al.cruzadas = preñecesCruzadas(state);
   const nAlertas = al.cruzadas.length + al.partosVencidos.length + al.partosProximos.length
-    + al.serviciosPorConfirmar.length + al.reaplicaciones.length + al.preparto.length;
+    + al.serviciosPorConfirmar.length + al.reaplicaciones.length + al.preparto.length + al.ciclo.length;
 
   el.innerHTML = `
     <div class="kpi-grid">
@@ -83,6 +84,8 @@ export function render(el, ctx) {
   // Cada aviso abre la vaca de la que habla: de ahí se resuelve de una vez.
   el.querySelectorAll('.alert-item[data-vaca]').forEach(a =>
     a.addEventListener('click', e => { if (!e.target.closest('button')) abrirFichaVaca(a.dataset.vaca, ctx); }));
+  el.querySelectorAll('[data-ciclo]').forEach(a =>
+    a.addEventListener('click', () => ctx.nav('reproduccion', { seg: 'ciclo' })));
   el.querySelectorAll('[data-parto]').forEach(b =>
     b.addEventListener('click', e => { e.stopPropagation(); formParto(b.dataset.parto, ctx); }));
   el.querySelectorAll('details[data-grupo]').forEach(d =>
@@ -98,7 +101,15 @@ const abiertos = new Map();
  * preñeces repetidas) salen abiertos.
  */
 function renderAlertas(al) {
+  const cuandoCiclo = d => (d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : d === -1 ? 'Era ayer' : `Atrasado ${-d} días`);
   const grupos = [
+    // Lo de las vacas en ciclo va primero y abierto: es lo único que tiene día y hora.
+    { id: 'ciclo', tono: 'ciclo', titulo: 'Vacas en ciclo', abierto: true,
+      items: al.ciclo.map(c => `<div class="alert-item alert-ciclo" data-ciclo title="Abrir el lote">
+        <span class="alert-ico">🗓️</span>
+        <span class="alert-txt"><span><b>${cuandoCiclo(c.dias)}: ${esc(c.paso.que.toLowerCase())}</b> · ${c.vacas.length === 1 ? '1 vaca' : c.vacas.length + ' vacas'} (${c.vacas.map(esc).join(' · ')})</span>
+        <small class="alert-extra">${fechaDia(c.paso.fecha)} · lote del ${fmtFecha(c.lote.fechaInicio)} ›</small></span></div>`),
+      vacas: al.ciclo.map(c => `${cuandoCiclo(c.dias).toLowerCase()}: ${c.paso.que.toLowerCase()}`) },
     { id: 'cruzadas', tono: 'critical', titulo: 'Preñeces repetidas', abierto: true,
       items: al.cruzadas.map(c => alerta('critical', '⚠️', `Vaca <b>${esc(c.chapeta)}</b> figura con <b>${c.lista.length} preñeces</b> a la vez`,
         'ábrela y corrige la que sobra', c.chapeta)), vacas: al.cruzadas.map(c => c.chapeta) },

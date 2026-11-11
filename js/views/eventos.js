@@ -1,16 +1,16 @@
 // Vista Eventos — bitácora de todo lo que pasa en la finca; cada línea se corrige
 import { fmtFecha, fmtMoney, esc, hoyISO, addDias } from '../util.js';
-import { tablaHTML, badge, redibujarSoloTabla, chipsHTML, alTocarChip } from '../ui.js';
+import { tablaHTML, badge, redibujarSoloTabla, chipsHTML, alTocarChip, mesHTML, alTocarMes, enMes, textoMes } from '../ui.js';
 import { formEditarEvento } from '../forms.js';
 
-let filtro = { q: '', tipo: '', todo: false };
+let filtro = { q: '', tipo: '', todo: false, mes: '' };
 
 // Grupos de la bitácora para los chips de arriba.
 const GRUPOS = [
   { valor: '', texto: 'Todo' },
   { valor: 'partos', texto: 'Partos', tipos: ['PARTO', 'NACIMIENTO', 'PREPARTO'] },
   { valor: 'prenez', texto: 'Preñez y palpación', tipos: ['PREÑEZ', 'RESULTADO_VACÍA', 'RESULTADO_PREÑADA', 'PÉRDIDA'] },
-  { valor: 'servicios', texto: 'Servicios', tipos: ['MONTA', 'INSEMINACIÓN', 'TRANSFERENCIA'] },
+  { valor: 'servicios', texto: 'Servicios', tipos: ['MONTA', 'INSEMINACIÓN', 'TRANSFERENCIA', 'SINCRONIZACIÓN', 'SALIÓ_DEL_CICLO'] },
   { valor: 'pesajes', texto: 'Pesajes', tipos: ['PESAJE'] },
   { valor: 'sanidad', texto: 'Sanidad', categoria: 'SANIDAD' },
   { valor: 'entradas', texto: 'Entradas y salidas', tipos: ['ALTA_VACA', 'ALTA_TORO', 'ALTA_TERNERO', 'VENDIDO', 'VENDIDA', 'FALLECIDO', 'FALLECIDA', 'NOVILLA', 'BAJA'] },
@@ -24,7 +24,7 @@ const NOMBRE = {
   MONTA: 'Monta', INSEMINACIÓN: 'Inseminación', TRANSFERENCIA: 'Transferencia', PESAJE: 'Pesaje',
   TRATAMIENTO: 'Sanidad', ALTA_VACA: 'Entró vaca', ALTA_TORO: 'Entró toro', ALTA_TERNERO: 'Entró ternero',
   VENDIDO: 'Venta', VENDIDA: 'Venta', FALLECIDO: 'Murió', FALLECIDA: 'Murió', NOVILLA: 'Pasó a vaca',
-  CORRECCIÓN: 'Corrección',
+  CORRECCIÓN: 'Corrección', SINCRONIZACIÓN: 'Quedó en ciclo', SALIÓ_DEL_CICLO: 'Salió del ciclo',
 };
 export const queFue = tipo => NOMBRE[tipo] || String(tipo || '').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
 
@@ -51,11 +51,15 @@ export function render(el, ctx) {
     filas = filas.filter(e => [e.refId, e.tipo, queFue(e.tipo), e.causa, e.categoria]
       .some(x => String(x || '').toLowerCase().includes(q)));
   }
+  // Con un mes elegido se ve todo lo de ese mes (por la fecha en que pasó).
+  const diaEvento = e => e.fecha || (e.timestamp || '').slice(0, 10);
+  const antesDelMes = filas;
+  if (filtro.mes) filas = filas.filter(e => enMes(diaEvento(e), filtro.mes));
   // Primero lo de los últimos 30 días; lo viejo, si se pide.
   const desde = addDias(hoyISO(), -DIAS_RECIENTES);
-  const viejas = filtro.todo || filtro.q ? 0 : filas.filter(e => (e.timestamp || e.fecha || '').slice(0, 10) < desde).length;
+  const viejas = filtro.todo || filtro.q || filtro.mes ? 0 : filas.filter(e => (e.timestamp || e.fecha || '').slice(0, 10) < desde).length;
   if (viejas) filas = filas.filter(e => (e.timestamp || e.fecha || '').slice(0, 10) >= desde);
-  filas = filas.slice(0, filtro.todo ? 600 : 200);
+  filas = filas.slice(0, filtro.todo || filtro.mes ? 600 : 200);
 
   const hoy = fmtFecha(hoyISO()), ayer = fmtFecha(addDias(hoyISO(), -1));
   const titulo = d => (d === hoy ? 'Hoy · ' + d : d === ayer ? 'Ayer · ' + d : d);
@@ -64,7 +68,8 @@ export function render(el, ctx) {
     ${chipsHTML('e-chips', GRUPOS, filtro.tipo)}
     <div class="toolbar">
       <input class="search" id="e-q" type="search" placeholder="🔍 Buscar en la bitácora…" value="${esc(filtro.q)}">
-      <span class="muted" style="font-size:13px;">${filtro.todo || filtro.q ? 'toda la historia' : `últimos ${DIAS_RECIENTES} días`} · toca una línea para corregirla</span>
+      ${mesHTML('e-mes', filtro.mes, 'De')}
+      <span class="muted" style="font-size:13px;">${filtro.mes ? `${filas.length} en ${textoMes(filtro.mes)}` : filtro.todo || filtro.q ? 'toda la historia' : `últimos ${DIAS_RECIENTES} días`} · toca una línea para corregirla</span>
     </div>
     <div class="table-wrap">${tablaHTML({
       columns: [
@@ -95,6 +100,8 @@ export function render(el, ctx) {
   }));
 
   alTocarChip(el, 'e-chips', v => { filtro.tipo = v; render(el, ctx); });
+  alTocarMes(el, 'e-mes', { valor: filtro.mes, titulo: '¿Lo que pasó en qué mes?', fechas: () => antesDelMes.map(diaEvento) },
+    v => { filtro.mes = v; render(el, ctx); });
   const todo = el.querySelector('#e-todo');
   if (todo) todo.onclick = () => { filtro.todo = true; render(el, ctx); };
   el.querySelector('#e-q').oninput = e => { filtro.q = e.target.value; redibujarSoloTabla(el, t => render(t, ctx)); };

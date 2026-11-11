@@ -483,6 +483,10 @@ export function estadoReproductivo(state, vaca) {
     return { estado: 'PREÑADA' };
   }
 
+  // En ciclo: la están sincronizando para inseminar o transferir.
+  const ciclo = cicloDe(state, vaca.chapeta);
+  if (ciclo) return { estado: 'EN_CICLO', lote: ciclo.lote, paso: pasoSiguiente(ciclo.lote) };
+
   // Servicios hechos después del último parto (o todos, si nunca ha parido)
   const servicios = state.servicios.filter(s => s.chapeta === vaca.chapeta
     && (!vaca.ultimoParto || (s.fecha || '') > vaca.ultimoParto));
@@ -585,7 +589,16 @@ export function alertas(state) {
   const hoy = hoyISO();
   const aj = ajustes(state);
   const out = { partosProximos: [], partosVencidos: [], serviciosPorConfirmar: [],
-                reaplicaciones: [], preparto: [] };
+                reaplicaciones: [], preparto: [], ciclo: [] };
+
+  // Vacas en ciclo: avisa la víspera, el día y si se pasó.
+  for (const { lote, vacas } of lotesActivos(state)) {
+    const paso = pasoSiguiente(lote);
+    if (!paso) continue;
+    const dias = diasEntre(hoy, paso.fecha);
+    if (dias != null && dias <= 1) out.ciclo.push({ lote, vacas, paso, dias });
+  }
+  out.ciclo.sort((a, b) => a.dias - b.dias);
 
   for (const t of (state.tratamientos || [])) {
     if (t.estado !== 'PENDIENTE' || !t.fechaReaplicar) continue;
@@ -1060,4 +1073,179 @@ export function vacaDe(state, chapeta) {
 }
 export function terneroDe(state, nombre) {
   return state.terneros.find(t => t.nombre.trim().toLowerCase() === String(nombre).trim().toLowerCase());
+}
+
+// ── Sincronización: poner vacas "en ciclo" para inseminar o transferir ──
+/*
+ * Un LOTE es un grupo de vacas a las que les empezaron el mismo protocolo el
+ * mismo día. La app precarga los DÍAS de cada protocolo (qué toca el día 0, el
+ * 8, el 10…); los productos y las dosis los decide el veterinario y se anotan
+ * en las notas. Calendarios tomados de Cutaia/Bó (IRAC-Syntex), Irouléguy
+ * (TETF) y tesis colombianas en cebú; el día 0 es el día del dispositivo.
+ *
+ * Cada paso: [día, tipo, qué se hace, nota]. Tipos: 'inicio', 'retiro',
+ * 'inyeccion', 'calor' (solo informa, no se marca) y 'servicio' (el último).
+ * ventana: horas después del retiro entre las que se insemina.
+ */
+export const PROTOCOLOS = {
+  conv8: { para: 'IA', nombre: 'El más usado: retiro día 8, inseminar día 10', ventana: [48, 56], pasos: [
+    [0, 'inicio', 'Poner el dispositivo'],
+    [8, 'retiro', 'Retirar el dispositivo e inyectar'],
+    [10, 'servicio', 'Inseminar', 'entre 48 y 56 horas después del retiro'] ] },
+  conv9: { para: 'IA', nombre: 'Con benzoato el día 9, inseminar día 10', ventana: [52, 56], pasos: [
+    [0, 'inicio', 'Poner el dispositivo'],
+    [8, 'retiro', 'Retirar el dispositivo e inyectar'],
+    [9, 'inyeccion', 'Inyectar el benzoato', '24 horas después del retiro'],
+    [10, 'servicio', 'Inseminar', 'entre 52 y 56 horas después del retiro'] ] },
+  jsynch: { para: 'IA', nombre: 'J-Synch: retiro día 6, inseminar día 9', ventana: [72, 72], pasos: [
+    [0, 'inicio', 'Poner el dispositivo'],
+    [6, 'retiro', 'Retirar el dispositivo e inyectar'],
+    [9, 'servicio', 'Inyectar e inseminar', 'a las 72 horas del retiro'] ] },
+  cosynch5: { para: 'IA', nombre: 'De 5 días: retiro día 5, inseminar día 8', ventana: [72, 72], pasos: [
+    [0, 'inicio', 'Poner el dispositivo e inyectar'],
+    [5, 'retiro', 'Retirar el dispositivo e inyectar'],
+    [8, 'servicio', 'Inyectar e inseminar', 'a las 72 horas del retiro'] ] },
+  ovsynch: { para: 'IA', nombre: 'Solo inyecciones: inseminar día 10', pasos: [
+    [0, 'inicio', 'Primera inyección'],
+    [7, 'inyeccion', 'Segunda inyección'],
+    [9, 'inyeccion', 'Tercera inyección'],
+    [10, 'servicio', 'Inseminar', 'de 16 a 20 horas después de la tercera inyección'] ] },
+  te17: { para: 'TE', nombre: 'El más usado: retiro día 8, transferir día 17', pasos: [
+    [0, 'inicio', 'Poner el dispositivo'],
+    [8, 'retiro', 'Retirar el dispositivo e inyectar'],
+    [10, 'calor', 'Calor esperado', 'no hace falta verlo'],
+    [17, 'servicio', 'Revisar el cuerpo lúteo y transferir', 'solo a las que tengan cuerpo lúteo'] ] },
+  te16: { para: 'TE', nombre: 'Retiro día 7, transferir día 16', pasos: [
+    [0, 'inicio', 'Poner el dispositivo'],
+    [7, 'retiro', 'Retirar el dispositivo e inyectar'],
+    [9, 'calor', 'Calor esperado', 'no hace falta verlo'],
+    [16, 'servicio', 'Revisar el cuerpo lúteo y transferir', 'solo a las que tengan cuerpo lúteo'] ] },
+  otroIA: { para: 'IA', nombre: 'Otro: yo pongo el día de la inseminación', libre: true, pasos: [
+    [0, 'inicio', 'Empezó el protocolo'],
+    [10, 'servicio', 'Inseminar'] ] },
+  otroTE: { para: 'TE', nombre: 'Otro: yo pongo el día de la transferencia', libre: true, pasos: [
+    [0, 'inicio', 'Empezó el protocolo'],
+    [17, 'servicio', 'Revisar el cuerpo lúteo y transferir'] ] },
+};
+export const protocolosPara = para => Object.entries(PROTOCOLOS).filter(([, p]) => p.para === para)
+  .map(([clave, p]) => ({ clave, ...p }));
+
+// Los pasos con su fecha. El día 0 queda hecho si ya pasó: registrar el lote
+// ES decir que se les puso el dispositivo.
+export function pasosProtocolo(clave, fechaInicio, fechaServicio = '') {
+  const p = PROTOCOLOS[clave];
+  if (!p) return [];
+  return p.pasos.map(([dia, tipo, que, nota = '']) => {
+    let fecha = addDias(fechaInicio, dia);
+    if (tipo === 'servicio' && p.libre && fechaServicio) {
+      fecha = fechaServicio;
+      dia = diasEntre(fechaInicio, fechaServicio) ?? dia;
+    }
+    return { dia, tipo, que, nota, fecha, hecho: tipo === 'inicio' && fechaInicio <= hoyISO() };
+  });
+}
+
+// Vacas del lote que siguen en ciclo: una que ya recibió servicio, quedó
+// preñada o salió del hato deja de contar sola, sin que nadie la quite.
+export function vacasEnCiclo(state, lote) {
+  return (lote.vacas || []).filter(c => {
+    const v = state.vacas.find(x => x.chapeta === c);
+    if (!v || v.estado !== 'ACTIVA') return false;
+    if (state.prenez.some(p => p.chapeta === c && p.estado === 'PREÑADA')) return false;
+    return !state.servicios.some(s => s.chapeta === c && (s.fecha || '') >= lote.fechaInicio);
+  });
+}
+
+// Lotes en curso (con las vacas que les quedan), del más viejo al más nuevo.
+export function lotesActivos(state) {
+  return (state.sincronizaciones || [])
+    .filter(l => l.estado === 'EN_CURSO')
+    .map(l => ({ lote: l, vacas: vacasEnCiclo(state, l) }))
+    .filter(x => x.vacas.length)
+    .sort((a, b) => (a.lote.fechaInicio || '').localeCompare(b.lote.fechaInicio || ''));
+}
+export function cicloDe(state, chapeta) {
+  return lotesActivos(state).find(x => x.vacas.includes(String(chapeta))) || null;
+}
+// El paso que sigue: el primero sin hacer (el "calor esperado" no se marca).
+export function pasoSiguiente(lote) {
+  const i = (lote.pasos || []).findIndex(p => !p.hecho && p.tipo !== 'calor');
+  return i < 0 ? null : { ...lote.pasos[i], idx: i };
+}
+export const NOMBRE_PARA = { IA: 'inseminar', TE: 'transferir embrión' };
+
+// Entre qué horas se insemina, si se anotó la hora del retiro.
+export function ventanaServicio(lote) {
+  const v = (PROTOCOLOS[lote.protocolo] || {}).ventana;
+  const retiro = (lote.pasos || []).find(p => p.tipo === 'retiro' && p.hecho && p.hora);
+  if (!v || !retiro) return null;
+  const base = new Date(`${retiro.fechaHecho || retiro.fecha}T${retiro.hora}:00`);
+  if (Number.isNaN(base.getTime())) return null;
+  return { desde: new Date(base.getTime() + v[0] * 3600000), hasta: new Date(base.getTime() + v[1] * 3600000) };
+}
+
+export async function crearSincronizacion({ para, protocolo, fechaInicio, vacas, notas = '', fechaServicio = '' }) {
+  const lote = { para, protocolo, fechaInicio, vacas: [...vacas], notas, estado: 'EN_CURSO', salieron: [],
+    pasos: pasosProtocolo(protocolo, fechaInicio, fechaServicio) };
+  await db.add('sincronizaciones', lote);
+  const serv = lote.pasos.find(p => p.tipo === 'servicio');
+  for (const c of vacas) {
+    await registrarEvento('VACA', c, 'SINCRONIZACIÓN', { fecha: fechaInicio,
+      causa: `Para ${NOMBRE_PARA[para]}${serv ? ' el ' + serv.fecha.split('-').reverse().join('/') : ''}` });
+  }
+  return lote;
+}
+
+// Marca un paso como hecho. Si el retiro se hizo otro día, lo que sigue se
+// corre los mismos días (la inseminación depende del retiro, no del plan).
+export async function marcarPasoCiclo(lote, idx, { fecha = hoyISO(), hora = '' } = {}) {
+  const pasos = lote.pasos.map(p => ({ ...p }));
+  const p = pasos[idx];
+  if (!p) return;
+  const corrido = diasEntre(p.fecha, fecha) || 0;
+  Object.assign(p, { hecho: true, fechaHecho: fecha, ...(hora ? { hora } : {}) });
+  if (corrido && p.tipo === 'retiro') {
+    for (let i = idx + 1; i < pasos.length; i++) pasos[i].fecha = addDias(pasos[i].fecha, corrido);
+  }
+  lote.pasos = pasos;
+  await db.put('sincronizaciones', lote);
+}
+
+export async function cambiarFechasCiclo(lote, fechas) {
+  lote.pasos = lote.pasos.map((p, i) => (fechas[i] ? { ...p, fecha: fechas[i] } : p));
+  await db.put('sincronizaciones', lote);
+}
+
+// Una vaca sale del lote (se le cayó el dispositivo, se enfermó…).
+export async function sacarDelCiclo(lote, chapeta, motivo = '') {
+  lote.vacas = lote.vacas.filter(c => c !== chapeta);
+  lote.salieron = [...(lote.salieron || []), { chapeta, motivo, fecha: hoyISO() }];
+  if (!lote.vacas.length) lote.estado = 'CANCELADA';
+  await db.put('sincronizaciones', lote);
+  await registrarEvento('VACA', chapeta, 'SALIÓ_DEL_CICLO', { fecha: hoyISO(), causa: motivo });
+}
+
+export async function cancelarCiclo(lote, { borrar = false } = {}) {
+  if (borrar) return db.del('sincronizaciones', lote.id);
+  lote.estado = 'CANCELADA';
+  await db.put('sincronizaciones', lote);
+}
+
+// El día del servicio: una inseminación (o transferencia) por cada vaca que sí
+// se sirvió, y el lote queda terminado. Las demás quedan anotadas como que no.
+export async function servirLote(state, lote, { fecha, chapetas, material = '', raza = '' }) {
+  const enCiclo = vacasEnCiclo(state, lote);
+  for (const c of chapetas) {
+    await db.add('servicios', { tipo: lote.para, chapeta: c, cria: '', material, raza,
+      fecha, resultado: 'PENDIENTE', fechaConfirmacion: '', sincronizacion: lote.uid || '' });
+    await registrarEvento('VACA', c, lote.para === 'TE' ? 'TRANSFERENCIA' : 'INSEMINACIÓN',
+      { fecha, causa: ['Sincronizada', material, raza].filter(Boolean).join(' — ') });
+  }
+  const fuera = enCiclo.filter(c => !chapetas.includes(c));
+  lote.salieron = [...(lote.salieron || []), ...fuera.map(c => ({ chapeta: c, fecha,
+    motivo: lote.para === 'TE' ? 'No se transfirió' : 'No se inseminó' }))];
+  lote.pasos = lote.pasos.map(p => (p.tipo === 'servicio' ? { ...p, hecho: true, fechaHecho: fecha } : p));
+  lote.estado = 'TERMINADA';
+  lote.fechaServicio = fecha;
+  await db.put('sincronizaciones', lote);
 }

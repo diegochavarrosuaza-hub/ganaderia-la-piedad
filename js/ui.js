@@ -7,7 +7,13 @@ export function toast(msg, tipo = 'success') {
   const root = document.getElementById('toast-root');
   const el = document.createElement('div');
   el.className = 'toast toast-' + tipo;
-  el.textContent = msg;
+  // Lo que se guardó bien lleva un chulo que se dibuja.
+  if (tipo === 'success') {
+    el.innerHTML = '<svg class="toast-chulo" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg><span></span>';
+    el.lastChild.textContent = msg;
+  } else {
+    el.textContent = msg;
+  }
   root.appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .4s'; }, 3200);
   setTimeout(() => el.remove(), 3700);
@@ -316,4 +322,124 @@ export function badge(texto) {
   if (!t) return '<span class="muted">—</span>';
   const cls = t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
   return `<span class="badge badge-${cls}">${esc(t)}</span>`;
+}
+
+// ── Filtro por mes ────────────────────────────────────────────────
+// El valor es '' (cualquier mes), 'AAAA' (todo el año) o 'AAAA-MM'.
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+  'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export const textoMes = v => (!v ? '' : v.length === 4 ? v : `${MESES_LARGOS[Number(v.slice(5, 7)) - 1]} de ${v.slice(0, 4)}`);
+export const enMes = (fecha, v) => !v || String(fecha || '').startsWith(v);
+
+// Botón del filtro. verbo: "Nacieron en", "Paren en"… (para leerlo de corrido).
+export const mesHTML = (id, valor, verbo) => `<span class="mes-fila" id="${id}">
+  <button type="button" class="chip chip-mes${valor ? ' on' : ''}" data-mes-abrir>📅 ${valor ? esc(`${verbo} ${textoMes(valor)}`) : 'Filtrar por mes'}</button>${valor
+    ? '<button type="button" class="chip-x" data-mes-quitar aria-label="Quitar el filtro de mes">✕</button>' : ''}</span>`;
+
+// fechas: las fechas de lo que hay en la lista (para contar cuántos por mes).
+export function alTocarMes(el, id, { valor, fechas, titulo }, fn) {
+  const c = el.querySelector('#' + id);
+  if (!c) return;
+  c.querySelector('[data-mes-abrir]').onclick = async () => {
+    const v = await elegirMes({ valor, fechas: fechas(), titulo });
+    if (v != null) fn(v);
+  };
+  const x = c.querySelector('[data-mes-quitar]');
+  if (x) x.onclick = () => fn('');
+}
+
+// Hoja con los doce meses del año y cuántos hay en cada uno. Devuelve el valor
+// elegido, o null si se cierra sin elegir.
+export function elegirMes({ titulo = '¿De qué mes?', valor = '', fechas = [] }) {
+  return new Promise(res => {
+    const cuenta = {};
+    for (const f of fechas) {
+      const k = String(f || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(k)) cuenta[k] = (cuenta[k] || 0) + 1;
+    }
+    const anios = Object.keys(cuenta).map(k => Number(k.slice(0, 4)));
+    const actual = new Date().getFullYear();
+    const min = Math.min(actual, ...anios), max = Math.max(actual, ...anios);
+    let anio = valor ? Number(valor.slice(0, 4)) : (anios.length ? Math.max(...anios.filter(a => a <= actual), min) : actual);
+    let listo = false;
+    const fin = v => { if (listo) return; listo = true; closeModal(); res(v); };
+    const modal = comoHoja(openModal({ title: esc(titulo), bodyHTML: '<div class="mes-hoja"></div>' }));
+    const caja = modal.querySelector('.mes-hoja');
+    const pintar = () => {
+      const delAnio = MESES_LARGOS.reduce((n, _, i) => n + (cuenta[`${anio}-${String(i + 1).padStart(2, '0')}`] || 0), 0);
+      caja.innerHTML = `
+        <div class="mes-anio">
+          <button type="button" data-a="-1" aria-label="Año anterior"${anio <= min ? ' disabled' : ''}>‹</button>
+          <b>${anio}</b>
+          <button type="button" data-a="1" aria-label="Año siguiente"${anio >= max ? ' disabled' : ''}>›</button>
+        </div>
+        <div class="mes-grid">${MESES_LARGOS.map((m, i) => {
+          const k = `${anio}-${String(i + 1).padStart(2, '0')}`, n = cuenta[k] || 0;
+          return `<button type="button" class="mes-op${k === valor ? ' on' : ''}${n ? '' : ' vacio'}" data-mes="${k}">
+            <b>${m.charAt(0).toUpperCase() + m.slice(1, 3)}</b><span>${n || '—'}</span></button>`;
+        }).join('')}</div>
+        <div class="mes-pie">
+          <button type="button" class="btn btn-ghost" data-mes="${anio}">Todo ${anio} · ${delAnio}</button>
+          <button type="button" class="btn btn-ghost" data-mes="">Cualquier mes</button>
+        </div>`;
+      caja.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { anio += Number(b.dataset.a); pintar(); }; });
+      caja.querySelectorAll('[data-mes]').forEach(b => { b.onclick = () => fin(b.dataset.mes); });
+    };
+    pintar();
+    modal.querySelector('.modal-close').addEventListener('click', () => fin(null));
+    modal.parentElement.addEventListener('click', e => { if (e.target === modal.parentElement) fin(null); });
+  });
+}
+
+// ── Celebración ───────────────────────────────────────────────────
+/*
+ * Pantalla corta para lo que vale la pena celebrar (un parto, una preñez, un
+ * lote inseminado): un chulo que se dibuja, el nombre en grande y papelitos.
+ * Se cierra con "Listo", tocando afuera o sola a los 8 segundos.
+ * accion: { texto, run } pinta un segundo botón. tono: 'verde' | 'rosa' | 'morado'.
+ */
+export function celebrar({ encabezado = 'Guardado', titulo, detalle = '', nota = '', accion = null, tono = 'verde', papelitos = true }) {
+  return new Promise(res => {
+    document.querySelectorAll('.celebra').forEach(x => x.remove());
+    const el = document.createElement('div');
+    el.className = `celebra celebra-${tono}`;
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', encabezado);
+    const colores = ['#f8bbd0', '#fff59d', '#ffffff', '#a5d6a7', '#ffcc80'];
+    const papeles = papelitos ? Array.from({ length: 22 }, (_, i) =>
+      `<i style="left:${(i * 47) % 96 + 2}%;width:${i % 3 ? 9 : 12}px;height:${i % 2 ? 14 : 9}px;background:${colores[i % 5]};`
+      + `animation-duration:${2.1 + (i % 5) * 0.3}s;animation-delay:${(i % 7) * 0.11}s"></i>`).join('') : '';
+    el.innerHTML = `
+      <div class="celebra-papeles" aria-hidden="true">${papeles}</div>
+      <div class="celebra-caja">
+        <div class="celebra-chulo"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 25 20 35 38 14"/></svg></div>
+        <div class="celebra-txt">
+          <span>${esc(encabezado)}</span>
+          <h2>${esc(titulo)}</h2>
+          ${detalle ? `<p>${detalle}</p>` : ''}
+        </div>
+        <div class="celebra-pie">
+          ${nota ? `<div class="celebra-nota">${nota}</div>` : ''}
+          <button type="button" class="celebra-ok">Listo</button>
+          ${accion ? `<button type="button" class="celebra-otra">${esc(accion.texto)}</button>` : ''}
+        </div>
+      </div>`;
+    let listo = false;
+    const fin = cb => {
+      if (listo) return;
+      listo = true;
+      clearTimeout(reloj);
+      el.classList.add('sale');
+      setTimeout(() => el.remove(), 220);
+      res();
+      if (cb) cb();
+    };
+    const reloj = setTimeout(() => fin(), 8000);
+    el.addEventListener('click', e => { if (!e.target.closest('.celebra-caja')) fin(); });
+    el.querySelector('.celebra-ok').onclick = () => fin();
+    const otra = el.querySelector('.celebra-otra');
+    if (otra) otra.onclick = () => fin(accion.run);
+    document.body.appendChild(el);
+    el.querySelector('.celebra-ok').focus({ preventScroll: true });
+  });
 }

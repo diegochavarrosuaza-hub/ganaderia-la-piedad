@@ -1,7 +1,7 @@
 // forms.js — formularios del negocio, compartidos por varias vistas
 import * as db from './db.js';
 import { hoyISO, addDias, diasEntre, fmtFecha, esc, edadMeses } from './util.js';
-import { formModal, toast, preguntar } from './ui.js';
+import { formModal, toast, preguntar, celebrar } from './ui.js';
 import { etiqueta as etiquetaAnimal } from './fotos.js';
 import * as logic from './logic.js';
 
@@ -376,7 +376,8 @@ export function formPalpacion(chapeta, ctx) {
         const r = await logic.confirmarServicio(x, 'PREÑADA', {
           fechaPreparto: v.fechaPreparto, observaciones: v.observaciones,
         });
-        toast(`Vaca ${chapeta} preñada 🎉 Parto esperado: ${fmtFecha(r.fechaProbParto)}.`);
+        celebrar({ tono: 'rosa', encabezado: 'Preñez confirmada', titulo: `¡La ${chapeta} está preñada!`,
+          detalle: `Parto esperado el ${fmtFecha(r.fechaProbParto)}` });
       }
       ctx.refresh();
     },
@@ -527,10 +528,17 @@ export function formParto(chapeta, ctx, previo = {}) {
         criaEstado: v.criaEstado, complicaciones: !!v.complicaciones,
       });
       if (!r || r === 'otra') return;
-      toast(v.criaEstado === 'viva'
-        ? (r.nombre ? `Parto registrado: ${r.nombre} es cría de la ${c}. 🎉` : 'Parto registrado.')
-        : 'Parto registrado. Lo sentimos por la cría.', v.criaEstado === 'viva' ? 'success' : 'info');
       ctx.refresh();
+      // Una cría viva se celebra; si no, solo se confirma, sin fiesta.
+      if (v.criaEstado === 'viva') {
+        const hembra = v.sexoCria === 'Hembra';
+        celebrar({ encabezado: 'Parto registrado', titulo: r.nombre ? `¡Nació ${r.nombre}!` : '¡Nació la cría!',
+          detalle: `${hembra ? 'Ternera' : 'Ternero'} de la vaca ${esc(c)}<br>${fmtFecha(v.fechaParto)}`,
+          nota: `La preñez de la ${esc(c)} quedó cerrada${r.nombre ? ` y ${esc(r.nombre)} ya está en Terneros` : ''}.`,
+          accion: { texto: 'Ver los terneros', run: () => ctx.nav('terneros') } });
+      } else {
+        toast('Parto registrado. Lo sentimos por la cría.', 'info');
+      }
     },
   });
 }

@@ -16,13 +16,13 @@ import { SEED, SEED_VERSION } from './seed-data.js';
 export let datosActualizados = false;
 
 const DB_NAME = 'ganaderia-la-piedad';
-const DB_VERSION = 6; // v3: 'tratamientos' · v4: 'ajustes' + índice por uid · v5: fotos · v6: productos
+const DB_VERSION = 7; // v3: 'tratamientos' · v4: 'ajustes' + índice por uid · v5: fotos · v6: productos · v7: sincronizaciones
 // Las facturas se manejan fuera de la app (Google Sheets + Claude); aquí solo el hato.
 // 'ajustes' guarda un solo registro con los parámetros de la finca; al estar en
 // la lista, viaja entre dispositivos con la sincronización igual que lo demás.
 // 'productos' es el catálogo de vacunas y tratamientos de la sanidad.
 export const STORES = ['vacas', 'terneros', 'servicios', 'prenez', 'pesajes', 'tratamientos', 'eventos', 'ajustes', 'productos',
-  'fotos', 'fotosGrandes'];
+  'sincronizaciones', 'fotos', 'fotosGrandes'];
 // Las fotos grandes NO se cargan en memoria con lo demás (pesan): se leen una
 // por una cuando se van a ver o imprimir.
 const SOLO_BAJO_DEMANDA = new Set(['fotosGrandes']);
@@ -266,6 +266,7 @@ export function claveEstable(store, r) {
     case 'eventos':      return `evt:${r.timestamp || ''}:${norm(r.refId)}:${norm(r.tipo)}:${r.fecha || ''}`;
     case 'ajustes':      return 'ajustes:finca'; // un solo registro para toda la finca
     case 'productos':    return `prod:${norm(r.nombre)}`;
+    case 'sincronizaciones': return `sinc:${r.fechaInicio || ''}:${r.para || ''}`; // un lote de vacas en ciclo
     case 'fotos':        return `foto:${r.animal || ''}`;
     case 'fotosGrandes': return `fotoG:${r.animal || ''}`; // distinto de la miniatura: en la nube el uid es único
     default:             return `${store}:?`;

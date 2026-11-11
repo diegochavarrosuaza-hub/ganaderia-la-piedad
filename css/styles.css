@@ -689,3 +689,139 @@ tbody td { padding: 10px 13px; font-size: 14px; white-space: nowrap; }
   .modal-close { width: 40px; height: 40px; }
   .pagin button { min-width: 44px; min-height: 44px; }
 }
+
+/* ═══════ v34: VACAS EN CICLO, FILTRO POR MES Y ANIMACIONES ═══════ */
+:root { --ciclo: #6a3ea1; --ciclo-dark: #4c2a7a; --ciclo-pale: #f1eafa; }
+
+/* Filtro por mes */
+.mes-fila { display: inline-flex; align-items: center; gap: 4px; }
+.chip-mes { display: inline-flex; align-items: center; gap: 6px; }
+.chip-x { width: 40px; height: 40px; border: 0; border-radius: 20px; background: #dfe7dd; color: var(--gray-dark);
+          font-size: 14px; cursor: pointer; flex: none; }
+.cuenta-mes { font-size: 13px; color: var(--ink-secondary); }
+.mes-anio { display: flex; align-items: center; justify-content: space-between; background: var(--green-bg);
+            border-radius: 14px; padding: 4px; margin-bottom: 12px; }
+.mes-anio b { font-size: 18px; }
+.mes-anio button { width: 52px; height: 44px; border: 0; border-radius: 10px; background: #fff; font-size: 22px;
+                   color: var(--green-dark); cursor: pointer; }
+.mes-anio button:disabled { opacity: .35; cursor: default; }
+.mes-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mes-op { min-height: 62px; border: 1.5px solid #c9d6c6; border-radius: 14px; background: #fff; color: var(--ink-primary);
+          font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.mes-op b { font-size: 15px; }
+.mes-op span { font-size: 13px; color: var(--ink-secondary); }
+.mes-op.vacio { background: #f7f9f6; border-color: #e4e9e3; color: #6b766d; }
+.mes-op.on { background: var(--green-dark); border-color: var(--green-dark); color: #fff; }
+.mes-op.on span { color: #d7ead8; }
+.mes-pie { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 6px; }
+.mes-pie .btn { min-height: 48px; justify-content: center; }
+
+/* Vacas en ciclo */
+.seg.seg-4 button { font-size: 13px; padding: 0 4px; white-space: nowrap; }
+@media (max-width: 380px) { .seg.seg-4 button { font-size: 12px; } }
+.btn-ciclo { background: var(--ciclo); color: #fff; }
+.btn-ciclo:hover { background: var(--ciclo-dark); }
+.ec-ciclo { background: var(--ciclo-pale); color: var(--ciclo-dark); }
+.av-ciclo .av-n { background: var(--ciclo); }
+.av-ciclo summary { background: var(--ciclo-pale); }
+.alert-ciclo { background: var(--ciclo-pale); border-left-color: var(--ciclo); cursor: pointer; }
+.cl-vacio { background: #fff; border-radius: 14px; box-shadow: var(--shadow); padding: 22px 18px; display: flex;
+            flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.45; }
+.cl-vacio span { color: var(--ink-secondary); font-size: 14px; }
+.cl-lote { background: #fff; border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; margin-bottom: 14px; max-width: 640px; }
+.cl-head { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 4px; }
+.cl-tit { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.cl-tit b { font-size: 17px; }
+.cl-dia { font-size: 12px; font-weight: 750; padding: 4px 10px; border-radius: 12px; background: var(--ciclo-pale);
+          color: var(--ciclo-dark); text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+.cl-sub { font-size: 14px; color: var(--ink-secondary); line-height: 1.4; }
+.cl-avance { height: 8px; border-radius: 4px; background: #ece4f6; margin-top: 6px; overflow: hidden; }
+.cl-avance i { display: block; height: 100%; border-radius: 4px; background: var(--ciclo); transform-origin: left; }
+.cl-paso { display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 12px 16px; border-top: 1px solid #eef2ec; align-items: start; }
+.cl-paso > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cl-paso > div > b { font-size: 15.5px; }
+.cl-paso > div > span { font-size: 13px; color: var(--ink-secondary); line-height: 1.45; }
+.cl-paso .btn { margin-top: 8px; align-self: flex-start; min-height: 44px; }
+.cl-punto { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #b9c4b7; background: #fff;
+            display: flex; align-items: center; justify-content: center; }
+.cl-punto svg { width: 17px; height: 17px; fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.cl-paso.hecho .cl-punto { background: var(--green-dark); border-color: var(--green-dark); }
+.cl-paso.hecho > div > b { color: var(--ink-secondary); font-weight: 600; }
+.cl-paso.sigue .cl-punto { border: 3px solid var(--ciclo); }
+.cl-paso.info .cl-punto { border-style: dashed; }
+.cl-tarde { color: var(--red); }
+.cl-notas { padding: 10px 16px; border-top: 1px solid #eef2ec; font-size: 13.5px; color: var(--ink-secondary); }
+.cl-pie { padding: 8px 12px 12px; border-top: 1px solid #eef2ec; }
+.cl-previa { background: #f6f2fb; border-radius: 14px; padding: 12px 14px 4px; margin-bottom: 14px; }
+.cl-previa:empty { display: none; }
+.cl-previa-tit { display: block; font-size: 12.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--ciclo-dark); margin-bottom: 4px; }
+.cl-previa-paso { display: grid; grid-template-columns: 54px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid #e2d8f0; align-items: baseline; }
+.cl-previa-paso > span { font-size: 12px; font-weight: 750; color: var(--ciclo-dark); text-transform: uppercase; }
+.cl-previa-paso b { display: block; font-size: 15px; }
+.cl-previa-paso small { font-size: 13px; color: var(--ink-secondary); }
+
+/* Celebración: un parto, una preñez, un lote inseminado */
+.celebra { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center;
+           padding: 32px 28px calc(32px + env(safe-area-inset-bottom)); color: #fff; background: var(--green-dark);
+           overflow: hidden; animation: celebra-entra .22s ease-out both; }
+.celebra-rosa { background: #a3195b; }
+.celebra-morado { background: var(--ciclo-dark); }
+.celebra.sale { opacity: 0; transition: opacity .2s; }
+.celebra-papeles { position: absolute; inset: 0; pointer-events: none; }
+.celebra-papeles i { position: absolute; top: -20px; border-radius: 2px; opacity: 0;
+                     animation: celebra-cae 2.4s ease-in infinite; }
+.celebra-caja { position: relative; width: 100%; max-width: 380px; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.celebra-chulo { width: 124px; height: 124px; border-radius: 50%; background: #fff; display: flex; align-items: center;
+                 justify-content: center; animation: celebra-pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+.celebra-chulo svg { width: 68px; height: 68px; fill: none; stroke: var(--green-dark); stroke-width: 5;
+                     stroke-linecap: round; stroke-linejoin: round; }
+.celebra-rosa .celebra-chulo svg { stroke: #a3195b; }
+.celebra-morado .celebra-chulo svg { stroke: var(--ciclo-dark); }
+.celebra-chulo path { stroke-dasharray: 60; stroke-dashoffset: 60; animation: dibuja .45s .35s ease-out forwards; }
+.celebra-txt { text-align: center; display: flex; flex-direction: column; gap: 8px; animation: sube .4s .45s ease-out both; }
+.celebra-txt span { font-size: 14px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
+.celebra-txt h2 { font-size: 36px; line-height: 1.08; font-weight: 800; color: #fff; }
+.celebra-txt p { font-size: 17px; line-height: 1.45; opacity: .92; }
+.celebra-pie { width: 100%; display: flex; flex-direction: column; gap: 8px; animation: sube .4s .6s ease-out both; }
+.celebra-nota { background: rgba(255, 255, 255, .15); border-radius: 14px; padding: 12px 14px; font-size: 14.5px; line-height: 1.45; }
+.celebra-ok, .celebra-otra { min-height: 54px; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 750; cursor: pointer; }
+.celebra-ok { border: 0; background: #fff; color: var(--green-dark); }
+.celebra-rosa .celebra-ok { color: #a3195b; }
+.celebra-morado .celebra-ok { color: var(--ciclo-dark); }
+.celebra-otra { min-height: 48px; border: 1.5px solid rgba(255, 255, 255, .6); background: transparent; color: #fff; font-size: 15px; font-weight: 650; }
+@keyframes celebra-entra { from { opacity: 0; } to { opacity: 1; } }
+@keyframes celebra-pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes celebra-cae { 0% { transform: translateY(0) rotate(0); opacity: 0; } 12% { opacity: 1; }
+                         100% { transform: translateY(105vh) rotate(560deg); opacity: 0; } }
+@keyframes dibuja { to { stroke-dashoffset: 0; } }
+@keyframes sube { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* El chulo de "guardado" en los avisos de abajo */
+.toast { animation: sube .25s ease-out both; }
+.toast-success { display: flex; align-items: center; gap: 10px; }
+.toast-chulo { width: 22px; height: 22px; flex: none; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.toast-chulo path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: dibuja .35s .15s ease-out forwards; }
+
+/* Movimiento discreto: las pantallas entran suaves y los botones responden al dedo */
+#view.entra > * { animation: sube .28s ease-out both; }
+#view.entra > *:nth-child(2) { animation-delay: .04s; }
+#view.entra > *:nth-child(3) { animation-delay: .08s; }
+#view.entra > *:nth-child(n+4) { animation-delay: .12s; }
+#view.entra .lc-barra i, #view.entra .cl-avance i { animation: crece .6s .15s ease-out both; transform-origin: left; }
+@keyframes crece { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.modal-back { animation: celebra-entra .18s ease-out both; }
+.modal-back:not(.sheet) .modal { animation: sube .22s ease-out both; }
+.av-grupo[open] > .alert-list { animation: sube .2s ease-out both; }
+.btn, .chip, .reg-op, .mas-tile, .kpi-card.clickable, .mes-op, .lc-row, #btn-registrar { transition: transform .12s ease, background-color .15s ease; }
+.btn:active, .chip:active, .reg-op:active, .mas-tile:active, .kpi-card.clickable:active, .mes-op:active { transform: scale(.96); }
+#btn-registrar:active { transform: scale(.9); }
+.chip.on { animation: chip-on .22s ease-out; }
+@keyframes chip-on { from { transform: scale(.92); } to { transform: none; } }
+
+/* Quien tiene las animaciones apagadas en el aparato no ve ninguna */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .celebra-chulo path, .toast-chulo path { stroke-dashoffset: 0; }
+  .celebra-papeles { display: none; }
+}
+@media print { .celebra { display: none !important; } .t-morado { color: #4c2a7a; } }

@@ -7,6 +7,7 @@ import * as forms from './forms.js';
 import { iniciarRonda } from './fotos.js';
 import { elegirVaca } from './buscar.js';
 import { pesajeMasivo } from './views/pesajes.js';
+import { formSincronizar } from './ciclo.js';
 
 const tienePendientes = (ctx, v) =>
   ctx.state.servicios.some(s => s.chapeta === v.chapeta && s.resultado === 'PENDIENTE');
@@ -33,6 +34,8 @@ export const ACCIONES = [
       ] });
       if (t) forms.formServicio(t, ctx);
     } },
+  { id: 'ciclo', ico: '🗓️', titulo: 'Poner en ciclo', detalle: 'sincronizar para inseminar o transferir',
+    run: ctx => formSincronizar(ctx) },
   { id: 'pesaje', ico: '⚖️', titulo: 'Pesaje', detalle: 'uno o día de báscula', run: async ctx => {
       const r = await preguntar({ titulo: '⚖️ Pesaje', hoja: true, opciones: [
         { valor: 'uno', texto: '⚖️ Pesar un ternero' },

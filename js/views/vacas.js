@@ -1,13 +1,14 @@
 // Vista Vacas — listado con acceso a la hoja de vida
 import { fmtFecha, esc, edadTexto, diasEntre, hoyISO } from '../util.js';
-import { tablaHTML, badge, redibujarSoloTabla, chipsHTML, alTocarChip, chipEstado } from '../ui.js';
+import { tablaHTML, badge, redibujarSoloTabla, chipsHTML, alTocarChip, chipEstado, mesHTML, alTocarMes, enMes } from '../ui.js';
 import { prenezActivaDe, estadoReproductivo, semaforoDiasVacia, ajustes } from '../logic.js';
 import { abrirFichaVaca } from '../fichas.js';
 import { avatarHTML } from '../fotos.js';
 import { imprimir, construirListaVacas } from '../print.js';
 import { coincide } from '../buscar.js';
+import { textoCiclo } from '../ciclo.js';
 
-let filtro = { q: '', estado: 'ACTIVA', orden: 'chapeta' };
+let filtro = { q: '', estado: 'ACTIVA', orden: 'chapeta', mes: '' };
 
 export function render(el, ctx) {
   const { state } = ctx;
@@ -23,7 +24,7 @@ export function render(el, ctx) {
   // Estado reproductivo de cada vaca (para columna y filtros)
   const repro = new Map(filas.map(v => [v.chapeta, estadoReproductivo(state, v)]));
   // Cuántas hay en cada filtro, para mostrarlo en los chips.
-  const cuenta = { ACTIVA: 0, PREÑADA: 0, ESPERANDO: 0, SIN_SERVICIO: 0 };
+  const cuenta = { ACTIVA: 0, PREÑADA: 0, EN_CICLO: 0, ESPERANDO: 0, SIN_SERVICIO: 0 };
   for (const v of filas) {
     if (v.estado !== 'ACTIVA') continue;
     cuenta.ACTIVA++;
@@ -36,11 +37,14 @@ export function render(el, ctx) {
       .sort((a, b) => (repro.get(b.chapeta).diasVacia || 0) - (repro.get(a.chapeta).diasVacia || 0));
   } else if (filtro.estado === 'PRENADAS') {
     filas = filas.filter(v => repro.get(v.chapeta).estado === 'PREÑADA');
-  } else if (filtro.estado === 'ESPERANDO') {
-    filas = filas.filter(v => repro.get(v.chapeta).estado === 'ESPERANDO');
+  } else if (filtro.estado === 'ESPERANDO' || filtro.estado === 'EN_CICLO') {
+    filas = filas.filter(v => repro.get(v.chapeta).estado === filtro.estado);
   } else if (filtro.estado) {
     filas = filas.filter(v => v.estado === filtro.estado);
   }
+  // Filtro de mes: las que tuvieron su último parto en ese mes.
+  const antesDelMes = filas;
+  if (filtro.mes) filas = filas.filter(v => enMes(v.ultimoParto, filtro.mes));
   if (filtro.q) filas = filas.filter(v => coincide(v, filtro.q));
 
   // Orden elegido (además del filtro): por chapeta, nombre, partos o días vacía.
@@ -57,6 +61,7 @@ export function render(el, ctx) {
   const chips = [
     { valor: 'ACTIVA', texto: 'Activas', n: cuenta.ACTIVA },
     { valor: 'PRENADAS', texto: 'Preñadas', n: cuenta.PREÑADA },
+    ...(cuenta.EN_CICLO ? [{ valor: 'EN_CICLO', texto: 'En ciclo', n: cuenta.EN_CICLO }] : []),
     { valor: 'ESPERANDO', texto: 'Por palpar', n: cuenta.ESPERANDO },
     { valor: 'SIN_SERVICIO', texto: 'Sin servicio', n: cuenta.SIN_SERVICIO },
     { valor: 'VENDIDA', texto: 'Vendidas' },
@@ -74,6 +79,7 @@ export function render(el, ctx) {
         <option value="probable" ${filtro.orden === 'probable' ? 'selected' : ''}>↕️ Próximas a parir</option>
         <option value="vacia" ${filtro.orden === 'vacia' ? 'selected' : ''}>↕️ Más días sin servicio</option>
       </select>
+      ${mesHTML('v-mes', filtro.mes, 'Parieron en')}
       <span class="muted" style="font-size:13px;">${filas.length} vacas</span>
       <button class="btn btn-ghost btn-sm" id="btn-lista-vacas" title="Imprimir esta lista">🖨️ PDF</button>
       ${filtro.estado === 'SIN_SERVICIO' ? `<span class="muted" style="font-size:12.5px;">
@@ -93,6 +99,7 @@ export function render(el, ctx) {
             const r = repro.get(v.chapeta) || {};
             const p = prenezActivaDe(state, v.chapeta);
             if (r.estado === 'PREÑADA' && p) return `🤰 parto ${fmtFecha(p.fechaProbParto)}`;
+            if (r.estado === 'EN_CICLO') return `🗓️ en ciclo · ${esc(textoCiclo(r))}`;
             if (r.estado === 'ESPERANDO') {
               return `⏳ ${r.listoParaPalpar ? '<span class="badge badge-vigente">listo para palpar</span>' : 'servicio hace ' + r.diasServicio + ' d'}`;
             }
@@ -121,6 +128,8 @@ export function render(el, ctx) {
   `;
 
   alTocarChip(el, 'v-chips', v => { filtro.estado = v; render(el, ctx); });
+  alTocarMes(el, 'v-mes', { valor: filtro.mes, titulo: '¿Las que parieron en qué mes?',
+    fechas: () => antesDelMes.map(v => v.ultimoParto) }, v => { filtro.mes = v; render(el, ctx); });
   el.querySelector('#btn-lista-vacas').onclick = () => {
     const nombreFiltro = (chips.find(c => c.valor === filtro.estado) || {}).texto || '';
     imprimir('vacas-' + (filtro.estado || 'todas').toLowerCase(), 'Lista de vacas', construirListaVacas(state, filas, repro),
@@ -143,6 +152,7 @@ function resumen(state, v, r) {
     return [det, chipEstado(d != null && d <= 30 ? `Pare en ${d} d` : 'Preñada', 'prenada')];
   }
   const cria = v.criaActual ? 'cría: ' + esc(v.criaActual) : '';
+  if (r.estado === 'EN_CICLO') return [esc(textoCiclo(r)), chipEstado('En ciclo', 'ciclo')];
   if (r.estado === 'ESPERANDO') {
     return [r.listoParaPalpar ? 'servicio hace ' + r.diasServicio + ' días' : `servicio hace ${r.diasServicio} días · aún no se palpa`,
       chipEstado(r.listoParaPalpar ? 'Palpar' : 'Esperando', 'palpar')];

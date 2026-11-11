@@ -146,6 +146,10 @@ export function construirInformeGeneral(state) {
     tareas.push({ tipo: 'Palpar', tono: 'azul', que: `Palpar: ${lista(al.serviciosPorConfirmar.map(s => s.chapeta))}`,
       det: `Servicios sin confirmar; el más viejo es de hace ${al.serviciosPorConfirmar[0].dias} días.` });
   }
+  for (const c of al.ciclo) {
+    tareas.unshift({ tipo: 'Ciclo', tono: 'morado', que: `${esc(c.paso.que)}: ${lista(c.vacas)}`,
+      det: `${c.dias === 0 ? 'Toca hoy' : c.dias === 1 ? 'Toca mañana' : `Tocaba el ${fmtFecha(c.paso.fecha)}`} · lote del ${fmtFecha(c.lote.fechaInicio)}.` });
+  }
   for (const t of al.reaplicaciones) {
     tareas.push({ tipo: 'Sanidad', tono: t.dias < 0 ? 'rojo' : 'ambar', que: `Reaplicar ${esc(t.producto)} (${esc(t.aplicadoA)})`,
       det: t.dias < 0 ? `Tocaba el ${fmtFecha(t.fechaReaplicar)}: va ${-t.dias} días atrasado. Si ya se hizo, regístrelo para que deje de salir.`
@@ -330,6 +334,7 @@ export function construirListaVacas(state, filas, repro) {
     { key: 'repro', label: 'Reproducción', render: v => {
         const r = repro.get(v.chapeta) || {};
         if (r.estado === 'PREÑADA') return '<b>preñada</b> · parto ' + fmtFecha(v.fechaProbParto);
+        if (r.estado === 'EN_CICLO') return 'en ciclo' + (r.paso ? ` · ${esc(r.paso.que.toLowerCase())} el ${fmtFecha(r.paso.fecha)}` : '');
         if (r.estado === 'ESPERANDO') return `servicio hace ${r.diasServicio} d` + (r.listoParaPalpar ? ' · <b>palpar</b>' : '');
         if (r.estado === 'SIN_SERVICIO') return `${r.diasVacia} días sin servicio`;
         if (r.estado === 'DESCANSO') return `descansando (${r.diasVacia} d)`;
@@ -361,6 +366,7 @@ export function construirHojaVidaVaca(state, vaca, fotoURL = '') {
     </div>`;
   } else {
     const txt = {
+      EN_CICLO: `En ciclo${r.paso ? `: sigue ${r.paso.que.toLowerCase()} el ${fmtFecha(r.paso.fecha)}` : ''}`,
       ESPERANDO: `Servicio hace ${r.diasServicio} días, falta confirmar${r.listoParaPalpar ? ': ya se puede palpar' : ''}`,
       SIN_SERVICIO: `${r.diasVacia} días sin servicio desde el último parto`,
       DESCANSO: `Descansando: parió hace ${r.diasVacia} días`,

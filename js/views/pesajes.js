@@ -1,21 +1,27 @@
 // Vista Pesajes — registro individual y masivo (día de báscula)
 import * as db from '../db.js';
 import { fmtFecha, fmtNum, esc, hoyISO, edadMeses } from '../util.js';
-import { tablaHTML, toast, confirmar, openModal, closeModal, preguntar, esFilaCelular } from '../ui.js';
+import { tablaHTML, toast, confirmar, openModal, closeModal, preguntar, esFilaCelular, mesHTML, alTocarMes, enMes } from '../ui.js';
 import { registrarPesaje, eliminarPesaje } from '../logic.js';
 import { formEditarPesaje } from '../forms.js';
 import { imprimir, construirListaBascula } from '../print.js';
 import { abrirFichaTernero } from '../fichas.js';
 
+let mes = ''; // filtro por mes del pesaje
+
 export function render(el, ctx) {
   const { state } = ctx;
-  const filas = [...state.pesajes].sort((a, b) =>
-    (b.fecha || '').localeCompare(a.fecha || '') || (b.id - a.id)).slice(0, 120);
+  const todos = [...state.pesajes].sort((a, b) =>
+    (b.fecha || '').localeCompare(a.fecha || '') || (b.id - a.id));
+  // Sin filtro, los 120 más recientes; con mes, todos los de ese mes.
+  const filas = mes ? todos.filter(p => enMes(p.fecha, mes)) : todos.slice(0, 120);
 
   el.innerHTML = `
     <div class="fab-row">
       <button class="btn btn-ghost btn-sm" id="btn-masivo">📋 Día de báscula</button>
       <button class="btn btn-ghost btn-sm" id="btn-lista">🖨️ Lista para la báscula (PDF)</button>
+      ${mesHTML('p-mes', mes, 'Pesados en')}
+      ${mes ? `<span class="cuenta-mes"><b>${filas.length}</b> pesajes</span>` : ''}
     </div>
 
     <div class="table-wrap">${tablaHTML({
@@ -46,6 +52,8 @@ export function render(el, ctx) {
   `;
 
   el.querySelector('#btn-masivo').onclick = () => pesajeMasivo(ctx);
+  alTocarMes(el, 'p-mes', { valor: mes, titulo: '¿Pesajes de qué mes?', fechas: () => todos.map(p => p.fecha) },
+    v => { mes = v; render(el, ctx); });
   el.querySelector('#btn-lista').onclick = async () => {
     const vivos = state.terneros.filter(t => t.activo);
     const nH = vivos.filter(t => /^h/i.test(t.sexo || '')).length;
