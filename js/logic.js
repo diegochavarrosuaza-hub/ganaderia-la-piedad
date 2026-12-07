@@ -1249,3 +1249,29 @@ export async function servirLote(state, lote, { fecha, chapetas, material = '', 
   lote.fechaServicio = fecha;
   await db.put('sincronizaciones', lote);
 }
+
+// Un parto que quedó registrado SIN cría (no se le puso nombre): la cría se
+// agrega después a ese mismo parto. No toca la preñez ni crea otro parto.
+export async function agregarCriaAlParto({ chapeta, fechaParto, nombre, sexo, brucelosis, criaEstado = 'viva', observaciones = '' }) {
+  chapeta = String(chapeta).trim();
+  const viva = criaEstado === 'viva';
+  await db.add('terneros', {
+    nombre, sexo: sexo || '', fechaNac: fechaParto,
+    codigoMadre: chapeta, activo: viva, fechaSalida: viva ? '' : fechaParto,
+    tipoSalida: viva ? '' : (criaEstado === 'muerta' ? 'FALLECIDO' : 'VENDIDO'),
+    brucelosis: brucelosis || 'No',
+    observaciones: observaciones || 'Nacido del parto de vaca ' + chapeta,
+    ultimoPeso: null, fechaUltimoPesaje: '',
+  });
+  await registrarEvento('TERNERO', nombre, 'NACIMIENTO', { fecha: fechaParto, causa: 'Madre: vaca ' + chapeta });
+  const vaca = (await db.all('vacas')).find(v => v.chapeta === chapeta);
+  if (vaca && viva) {
+    vaca.criaActual = nombre;
+    await db.put('vacas', vaca);
+  }
+  const p = (await db.all('prenez')).find(x => x.chapeta === chapeta && x.estado === 'PARIDA' && x.fechaParto === fechaParto);
+  if (p && !/Cría:/.test(p.observaciones || '')) {
+    p.observaciones = [p.observaciones, 'Cría: ' + nombre].filter(Boolean).join(' — ');
+    await db.put('prenez', p);
+  }
+}

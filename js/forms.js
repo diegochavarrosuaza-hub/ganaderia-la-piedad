@@ -134,6 +134,14 @@ async function registrarNacimiento(ctx, d) {
       return null;
     }
     if (r === 'otra') return 'otra';
+    // El parto quedó anotado sin cría (pasó con Camelia, de la 025): la cría
+    // se le agrega a ese parto, sin inventar otro parto ni otra preñez.
+    if (r === 'delparto') {
+      if (!nombre) throw new Error('Escribe el nombre de la cría (o NN si se va a vender).');
+      await logic.agregarCriaAlParto({ chapeta: d.chapeta, fechaParto: reciente.fecha, nombre, sexo: d.sexo,
+        brucelosis: d.brucelosis, criaEstado: d.criaEstado || 'viva', observaciones: d.observaciones || '' });
+      return { nombre };
+    }
     if (r !== 'registrar') return null;
   }
   if (!(await asegurarPrenez(ctx, d.chapeta, d.fecha))) return null;
@@ -156,11 +164,14 @@ function preguntarCriaRepetida(chapeta, reciente) {
   const gemelos = dias <= 3;
   return preguntar({
     titulo: `⚠️ La vaca ${esc(chapeta)} ya parió hace poco`,
-    mensaje: `Ya tiene registrado ${quien}${dias === 0 ? ', el mismo día' : ` (${dias} día${dias === 1 ? '' : 's'} de diferencia)`}.`
+    mensaje: `Ya tiene registrado ${quien}${dias === 0 ? ', el mismo día' : ` (${dias} día${dias === 1 ? '' : 's'} de diferencia)`}`
+      + (cria ? '.' : ', <b>pero sin ninguna cría</b>.')
       + '<br><br>Una vaca no vuelve a parir tan pronto. <b>¿Qué pasó?</b>',
     opciones: [
       ...(cria ? [{ valor: 'misma', texto: '📝 Es el mismo ternero: ya estaba registrado',
-        detalle: `No se crea nada nuevo. Te abro la ficha de ${cria.nombre} por si hay que corregirla.` }] : []),
+        detalle: `No se crea nada nuevo. Te abro la ficha de ${cria.nombre} por si hay que corregirla.` }]
+        : [{ valor: 'delparto', texto: '🐮 Es la cría de ese parto: faltaba registrarla',
+          detalle: `El parto del ${fmtFecha(reciente.fecha)} quedó anotado sin cría. Se le agrega esta.` }]),
       { valor: 'otra', texto: '↩️ Me equivoqué de vaca', detalle: 'No se registra nada; vuelve y elige la madre correcta.' },
       gemelos
         ? { valor: 'registrar', texto: '👯 Son gemelos: es una segunda cría', detalle: 'Queda como segunda cría del mismo parto.' }
@@ -523,6 +534,8 @@ export function formParto(chapeta, ctx, previo = {}) {
     async onSubmit(v) {
       const c = chapeta || v.chapeta;
       if (!c) throw new Error('Elige cuál vaca parió.');
+      // Sin nombre no se crea el ternero y después no hay cómo encontrarlo.
+      if (v.criaEstado === 'viva' && !v.criaNombre) throw new Error('Ponle nombre a la cría. Si todavía no tiene, escribe NN.');
       const r = await registrarNacimiento(ctx, {
         chapeta: c, fecha: v.fechaParto, nombre: v.criaNombre, sexo: v.sexoCria, brucelosis: v.brucelosis,
         criaEstado: v.criaEstado, complicaciones: !!v.complicaciones,
